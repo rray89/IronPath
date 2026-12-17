@@ -1,7 +1,7 @@
 # IronPath v5 Menu, Account, and Backup PRD
 
 Date: 2026-07-26
-Last updated: 2026-09-29
+Last updated: 2026-12-16
 Status: Feat11.3 Experience Direction merged in PR #53; feat11.3.1 First Usable Slice accepted by BOSS on September 18, 2026 (RRA-59, PR #55); feat11.3.3 functional First Usable Slice accepted by BOSS on September 24, 2026 (RRA-63); feat11.4.1 account choices and explicit sign-out accepted by BOSS on September 29, 2026 (RRA-64, PR #59)
 
 ## Purpose
@@ -918,9 +918,8 @@ can never inherit or upload that retained data without an explicit destructive
 replacement choice.
 
 Installation and ownership identifiers are app-generated. IronPath does not use IMEI,
-Android ID, advertising ID, or another hardware identifier. Onboarding completion may
-use a second Room app-metadata row; no cross-store transaction is relied upon for
-ownership or backup lineage.
+Android ID, advertising ID, or another hardware identifier. Onboarding completion lives in Preferences DataStore.
+Ownership and backup lineage remain in Room and require no cross-store transaction.
 
 Every full local reset, DevTools reset, and `Remove data from this device` uses one
 repository transaction that clears workout data and account-backup metadata together.
@@ -1056,8 +1055,11 @@ V5 replaces the template Android backup files with an explicit policy:
   credential, API-key, debug, and provider state from both. Workout data therefore
   does not survive Android device transfer on API 29–30; this is an accepted V5
   limitation.
-- If DataStore is later introduced, both rule files explicitly cover
-  `domain="file" path="datastore/"`; V5 does not rely on an empty template rule.
+- The file and shared preference exclusions cover both onboarding formats on
+  Android 11 and lower and in Android 12+ cloud backup. Android 12+ device
+  transfer keeps the database and `ironpath_onboarding.xml` entries and adds
+  only `files/datastore/ironpath_onboarding.preferences_pb`. Other files stay
+  outside the allowlist. Cross-version transfer is unverified.
 - Credentials, account tokens, API keys, debug state, and the no-backup installation
   sentinel are never transferred. A transferred Room installation ID is invalidated
   and rotated through the sentinel rule in Local ownership metadata.
@@ -1115,6 +1117,11 @@ The Entry, Manual, AI & Privacy, and Account & Backup copy must match this polic
 1. `feat11: add V5 Menu, Account, and Backup PRD`
 2. `feat11.1: add navigation drawer, Manual, privacy surfaces, onboarding persistence,
    and explicit Android backup rules`
+   - **High priority for cold start** — `feat11.1.2` migrates only the Boolean
+     `onboarding_completed` from `ironpath_onboarding` to Jetpack Preferences
+     DataStore before routing. A migrated true opens Home. Fresh installs and
+     successful DevTools resets open Entry. Read errors keep the existing retry
+     screen and failed writes must report failure.
 3. `feat11.2: add account and backup contracts, the Room v2→v3 metadata migration,
    revisioned/chunked export and restore, Firestore emulator, and tested Security Rules
    behind a disabled account surface`

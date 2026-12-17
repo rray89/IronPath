@@ -37,6 +37,7 @@ class AndroidBackupPolicyTest {
             setOf(
                 BackupRule("database", "."),
                 BackupRule("sharedpref", "ironpath_onboarding.xml"),
+                BackupRule("file", "datastore/ironpath_onboarding.preferences_pb"),
             ),
             deviceTransfer.rules("include"),
         )
