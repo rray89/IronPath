@@ -1,8 +1,10 @@
 package com.example.ironpath
 
+import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -31,6 +33,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -131,7 +134,9 @@ class MainActivity : ComponentActivity() {
             shouldKeepStartupSplash(startupLoading, SystemClock.elapsedRealtime() - startedAt)
         }
         accountCredentialActivityHost.attach(this)
-        enableEdgeToEdge()
+        // IronPath renders dark surfaces even when the system uses light mode.
+        val barStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
         setContent {
             LaunchedEffect(accountGateway) {
                 accountGateway.sessionChanges.collect { accountGateway.reconcileSessionChange() }
@@ -402,14 +407,16 @@ class MainActivity : ComponentActivity() {
         retryLabel: String = "RETRY DELETION",
         onRetry: (() -> Unit)? = null,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        ) {
-            Text(title, style = MaterialTheme.typography.headlineMedium)
-            Text(detail, style = MaterialTheme.typography.bodyLarge)
-            onRetry?.let { retry ->
-                Button(onClick = retry, modifier = Modifier.fillMaxWidth()) { Text(retryLabel) }
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            ) {
+                Text(title, style = MaterialTheme.typography.headlineMedium)
+                Text(detail, style = MaterialTheme.typography.bodyLarge)
+                onRetry?.let { retry ->
+                    Button(onClick = retry, modifier = Modifier.fillMaxWidth()) { Text(retryLabel) }
+                }
             }
         }
     }
