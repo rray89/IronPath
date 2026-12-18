@@ -1,7 +1,10 @@
 package com.example.ironpath
 
+import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -30,12 +33,14 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -94,6 +100,13 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+private const val STARTUP_SPLASH_TIMEOUT_MS = 2_000L
+
+internal fun shouldKeepStartupSplash(
+    loading: Boolean,
+    elapsedMillis: Long,
+): Boolean = loading && elapsedMillis < STARTUP_SPLASH_TIMEOUT_MS
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var timeProvider: TimeProvider
@@ -113,9 +126,17 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var accountCredentialActivityHost: AccountCredentialActivityHost
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val startedAt = SystemClock.elapsedRealtime()
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        var startupLoading = true
+        splash.setKeepOnScreenCondition {
+            shouldKeepStartupSplash(startupLoading, SystemClock.elapsedRealtime() - startedAt)
+        }
         accountCredentialActivityHost.attach(this)
-        enableEdgeToEdge()
+        // IronPath renders dark surfaces even when the system uses light mode.
+        val barStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
         setContent {
             LaunchedEffect(accountGateway) {
                 accountGateway.sessionChanges.collect { accountGateway.reconcileSessionChange() }
@@ -123,6 +144,9 @@ class MainActivity : ComponentActivity() {
             IronPathTheme {
                 var startup by remember { mutableStateOf<StartupState>(StartupState.Loading) }
                 var startupAttempt by remember { mutableIntStateOf(0) }
+                val loading = startup == StartupState.Loading
+                SideEffect { startupLoading = loading }
+
                 suspend fun readReadyProfile(expectedGeneration: Long? = null): StartupState {
                     try {
                         val observed = accountContextReader.read()
@@ -383,14 +407,16 @@ class MainActivity : ComponentActivity() {
         retryLabel: String = "RETRY DELETION",
         onRetry: (() -> Unit)? = null,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        ) {
-            Text(title, style = MaterialTheme.typography.headlineMedium)
-            Text(detail, style = MaterialTheme.typography.bodyLarge)
-            onRetry?.let { retry ->
-                Button(onClick = retry, modifier = Modifier.fillMaxWidth()) { Text(retryLabel) }
+        Surface(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            ) {
+                Text(title, style = MaterialTheme.typography.headlineMedium)
+                Text(detail, style = MaterialTheme.typography.bodyLarge)
+                onRetry?.let { retry ->
+                    Button(onClick = retry, modifier = Modifier.fillMaxWidth()) { Text(retryLabel) }
+                }
             }
         }
     }

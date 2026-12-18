@@ -472,6 +472,22 @@ This screen is explanatory, not a provider selector.
 
 ### Startup behavior
 
+**High priority · Cold start with AndroidX SplashScreen (feat11.1.1)**
+
+On cold launch, MainActivity uses the AndroidX SplashScreen API to show the
+launcher foreground on IronPath’s dark surface in both system appearance modes.
+The system splash has no route or separate activity. Entry remains an interactive
+onboarding screen.
+
+Keep the splash only while the initial StartupState is Loading. Release it as soon
+as Compose commits the first screen, including profile verification, recovery or
+retry UI. Do not impose a minimum delay or show the splash again on retry.
+
+After two seconds from activity creation, allow the next frame even if startup
+is still loading. Show the existing “Opening IronPath” screen while checks continue.
+The timeout never completes onboarding, bypasses verification or chooses a route.
+Keep edge-to-edge rendering when the app takes over.
+
 V5 persists whether onboarding has completed:
 
 - first launch or explicit full local reset starts at Entry
