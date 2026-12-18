@@ -492,8 +492,9 @@ At two seconds from activity creation, allow drawing even if still waiting.
 Show “Opening IronPath” during startup checks or “Loading workouts…” on a slow
 Home, without a spinner. Continue loading. A timeout never completes onboarding,
 bypasses verification, chooses a route or reports content ready. Keep edge-to-edge.
-For startup measurements, report fully drawn when first usable content is
-committed for display, including the empty Home state.
+For new launches into Entry, Home or recovery, report fully drawn when usable
+content is committed for display, including the empty Home state. Exclude
+saved-state restoration from this signal because other tabs load independently.
 
 V5 persists whether onboarding has completed:
 

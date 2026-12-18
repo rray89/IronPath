@@ -141,6 +141,7 @@ class MainActivity : ComponentActivity() {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         val coldStart = firstLaunch
+        val freshLaunch = savedInstanceState == null
         firstLaunch = false
         var contentReady by mutableStateOf(false)
         val onContentReady = { contentReady = true }
@@ -162,8 +163,9 @@ class MainActivity : ComponentActivity() {
             IronPathTheme {
                 var startup by remember { mutableStateOf<StartupState>(StartupState.Loading) }
                 var startupAttempt by remember { mutableIntStateOf(0) }
-                // The timeout only releases drawing. Keep measuring until usable content.
-                ReportDrawnWhen { contentReady }
+                // Restored routes can have their own loading states. Measure only new launches
+                // into Entry, Home or recovery. A draw timeout never sets contentReady.
+                if (freshLaunch) ReportDrawnWhen { contentReady }
                 if (
                     startup is StartupState.ProfileVerificationUnavailable ||
                         startup is StartupState.DeletionPending
