@@ -21,7 +21,9 @@ class StartupBenchmark {
 
     @Test fun warmStartup() = measureStartup(StartupMode.WARM)
 
-    private fun measureStartup(startupMode: StartupMode) {
+    @Test fun returningHomeColdStartup() = measureStartup(StartupMode.COLD, returningHome = true)
+
+    private fun measureStartup(startupMode: StartupMode, returningHome: Boolean = false) {
         benchmarkRule.measureRepeated(
             packageName = TARGET_PACKAGE,
             metrics = listOf(StartupTimingMetric()),
@@ -30,11 +32,19 @@ class StartupBenchmark {
             iterations = 10,
             setupBlock = {
                 clearTargetAppData()
+                if (returningHome) {
+                    // Complete real onboarding outside the trace, preserving the empty local Home.
+                    startAppAndDismissEntry()
+                    device.requireObject(By.text("No workout plan yet"))
+                    killProcess()
+                }
                 pressHome()
             },
         ) {
             startActivityAndWait()
-            device.requireObject(By.res(ENTRY_GET_STARTED))
+            val content =
+                if (returningHome) By.text("No workout plan yet") else By.res(ENTRY_GET_STARTED)
+            device.requireObject(content)
         }
     }
 }

@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -100,15 +101,25 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+private const val COLD_SPLASH_MINIMUM_MS = 1_000L
 private const val STARTUP_SPLASH_TIMEOUT_MS = 2_000L
 
 internal fun shouldKeepStartupSplash(
     loading: Boolean,
     elapsedMillis: Long,
-): Boolean = loading && elapsedMillis < STARTUP_SPLASH_TIMEOUT_MS
+    coldStart: Boolean = true,
+): Boolean =
+    elapsedMillis < STARTUP_SPLASH_TIMEOUT_MS &&
+        (loading || (coldStart && elapsedMillis < COLD_SPLASH_MINIMUM_MS))
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private companion object {
+        // Activity creation is serialized on the main thread. Only the first launch
+        // in this process gets the logo minimum, never rotation or a warm relaunch.
+        var firstLaunch = true
+    }
+
     @Inject lateinit var timeProvider: TimeProvider
 
     @Inject lateinit var onboardingRepository: OnboardingRepository
@@ -129,9 +140,16 @@ class MainActivity : ComponentActivity() {
         val startedAt = SystemClock.elapsedRealtime()
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
-        var startupLoading = true
+        val coldStart = firstLaunch
+        firstLaunch = false
+        var contentReady by mutableStateOf(false)
+        val onContentReady = { contentReady = true }
         splash.setKeepOnScreenCondition {
-            shouldKeepStartupSplash(startupLoading, SystemClock.elapsedRealtime() - startedAt)
+            shouldKeepStartupSplash(
+                !contentReady,
+                SystemClock.elapsedRealtime() - startedAt,
+                coldStart
+            )
         }
         accountCredentialActivityHost.attach(this)
         // IronPath renders dark surfaces even when the system uses light mode.
@@ -144,8 +162,14 @@ class MainActivity : ComponentActivity() {
             IronPathTheme {
                 var startup by remember { mutableStateOf<StartupState>(StartupState.Loading) }
                 var startupAttempt by remember { mutableIntStateOf(0) }
-                val loading = startup == StartupState.Loading
-                SideEffect { startupLoading = loading }
+                // The timeout only releases drawing. Keep measuring until usable content.
+                ReportDrawnWhen { contentReady }
+                if (
+                    startup is StartupState.ProfileVerificationUnavailable ||
+                        startup is StartupState.DeletionPending
+                ) {
+                    SideEffect(onContentReady)
+                }
 
                 suspend fun readReadyProfile(expectedGeneration: Long? = null): StartupState {
                     try {
@@ -307,6 +331,7 @@ class MainActivity : ComponentActivity() {
                                 timeProvider = timeProvider,
                                 verifiedProfileGeneration = current.profileGeneration,
                                 onboardingCompleted = current.onboardingCompleted,
+                                onContentReady = onContentReady,
                                 onCompleteOnboarding = onboardingRepository::complete,
                                 accountState = accountState,
                                 accountSignInAvailable = accountExperienceCapabilities.canSignIn,
@@ -437,6 +462,7 @@ fun IronPathApp(
     onAccountSignIn: () -> Unit = {},
     onAccountRetry: () -> Unit = {},
     onAccountLeave: (() -> Unit) -> Unit = { it() },
+    onContentReady: () -> Unit = {},
 ) {
     val onAccountBack: () -> Unit = {
         onAccountLeave {
@@ -655,6 +681,7 @@ fun IronPathApp(
                     accountState == AccountState.DeletingAccount ||
                         accountState is AccountState.AccountDeletionPending
                 ) {
+                    SideEffect(onContentReady)
                     Column(
                         modifier = Modifier.fillMaxSize().padding(innerPadding).padding(24.dp),
                         verticalArrangement =
@@ -695,7 +722,12 @@ fun IronPathApp(
                         }
                     }
                 } else {
+                    // Restoration can reopen a non-Home route even after onboarding.
+                    if (currentRoute != null && currentRoute != Route.HOME) {
+                        SideEffect(onContentReady)
+                    }
                     IronPathNavHost(
+                        onHomeContentReady = onContentReady,
                         navController = navController,
                         innerPadding = innerPadding,
                         startDestination = startupRoute(onboardingCompleted),

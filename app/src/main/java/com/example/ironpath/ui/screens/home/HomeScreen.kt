@@ -20,12 +20,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +55,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
     onPlanNextWeek: () -> Unit = onNavigateToPlan,
+    onContentReady: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     HomeContent(
@@ -63,7 +64,8 @@ fun HomeScreen(
         onNavigateToActive,
         onOpenWorkoutPreview,
         modifier,
-        onPlanNextWeek
+        onPlanNextWeek,
+        onContentReady,
     )
 }
 
@@ -77,14 +79,16 @@ internal fun HomeContent(
     onOpenWorkoutPreview: (String) -> Unit,
     modifier: Modifier = Modifier,
     onPlanNextWeek: () -> Unit = onNavigateToPlan,
+    onContentReady: () -> Unit = {},
 ) {
+    if (uiState != HomeUiState.Loading) SideEffect(onContentReady)
     when (uiState) {
         HomeUiState.Loading -> {
             Box(
                 modifier.fillMaxSize().testTag(TestTags.HOME_LOADING),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Text("Loading workouts…", style = MaterialTheme.typography.bodyLarge)
             }
         }
         HomeUiState.NoPlan -> HomeEmptyState(onNavigateToPlan, modifier)
