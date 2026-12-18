@@ -31,14 +31,23 @@ class StartupBenchmark {
             startupMode = startupMode,
             iterations = 10,
             setupBlock = {
-                clearTargetAppData()
+                // WARM runs an unmeasured launch (iteration == null) before iteration 0.
+                // Clearing data between measured launches would kill that warmed process.
+                if (startupMode == StartupMode.COLD || iteration == null) {
+                    clearTargetAppData()
+                }
                 if (returningHome) {
                     // Complete real onboarding outside the trace, preserving the empty local Home.
                     startAppAndDismissEntry()
                     device.requireObject(By.text("No workout plan yet"))
-                    killProcess()
+                    // StartupMode.COLD kills the app after setup, retaining onboarding.
                 }
                 pressHome()
+                if (startupMode == StartupMode.WARM && iteration != null) {
+                    check(device.executeShellCommand("pidof $TARGET_PACKAGE").trim().isNotEmpty()) {
+                        "Expected the warmed app process before launching Entry"
+                    }
+                }
             },
         ) {
             startActivityAndWait()
