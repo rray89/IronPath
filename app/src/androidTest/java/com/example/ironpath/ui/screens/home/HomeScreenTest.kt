@@ -1,6 +1,7 @@
 package com.example.ironpath.ui.screens.home
 
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -47,10 +48,29 @@ class HomeScreenTest {
         )
 
     @Test
-    fun loading_showsProgressState() {
-        setContent(HomeUiState.Loading)
-
+    fun loading_doesNotSignalReadinessUntilHomeContentCommits() {
+        val state = mutableStateOf<HomeUiState>(HomeUiState.Loading)
+        var ready = false
+        composeRule.setContent {
+            IronPathTheme {
+                HomeContent(
+                    uiState = state.value,
+                    onNavigateToPlan = {},
+                    onNavigateToActive = {},
+                    onOpenWorkoutPreview = {},
+                    onContentReady = { ready = true },
+                )
+            }
+        }
         composeRule.onNodeWithTag(TestTags.HOME_LOADING).assertIsDisplayed()
+        composeRule.onNodeWithText("Loading workouts…").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(false, ready)
+            state.value = HomeUiState.NoPlan
+        }
+        composeRule.onNodeWithTag(TestTags.HOME_LOADING).assertDoesNotExist()
+        composeRule.onNodeWithText("OPEN PLAN").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(true, ready) }
     }
 
     @Test

@@ -91,7 +91,7 @@ Data model (Room entities): WeeklyPlan → PlannedWorkout → PlannedExercise, A
 ## Key Conventions
 
 - Dark-only theme — no dynamic color, no Material You
-- `MainActivity` installs AndroidX SplashScreen before `super.onCreate` and enables edge-to-edge. Initial Loading holds the splash for up to two seconds. Startup checks and routing continue independently.
+- `MainActivity` installs AndroidX SplashScreen before `super.onCreate` and enables edge-to-edge. The first launch in a process holds the logo for at least one second from activity creation. Wait for the first committed destination (including non-loading Home content) for up to two seconds total. The timeout releases drawing only. Report fully drawn separately for new launches into Entry, Home or recovery, excluding saved-state restores.
 - The app uses `Theme.IronPath` (no action bar) from `res/values/themes.xml`
 - Figma text has Stitch export artifacts (garbled chars) — always use PRD text, not Figma literals
 - Figma nav shows "Dashboard" in some screens — use "Home" per PRD

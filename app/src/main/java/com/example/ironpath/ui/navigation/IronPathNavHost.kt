@@ -52,6 +52,7 @@ fun IronPathNavHost(
     onAccountSignIn: () -> Unit = {},
     onAccountRetry: () -> Unit = {},
     onAccountBack: () -> Unit = { navController.popBackStack() },
+    onHomeContentReady: () -> Unit = {},
 ) {
     val coroutineScope = rememberCoroutineScope()
     var onboardingCompletionInProgress by remember { mutableStateOf(false) }
@@ -94,6 +95,7 @@ fun IronPathNavHost(
         composable(Route.HOME) {
             DrawerAwareDestination(drawerOpen, onCloseDrawer) {
                 HomeScreen(
+                    onContentReady = onHomeContentReady,
                     onNavigateToPlan = {
                         navController.navigate(Route.PLAN) {
                             popUpTo(Route.HOME) { saveState = true }
