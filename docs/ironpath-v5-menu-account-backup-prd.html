@@ -768,6 +768,7 @@
 <h3 id="interaction-and-navigation-rules"><a class="heading-anchor" href="#interaction-and-navigation-rules" aria-label="Link to Interaction and navigation rules">Interaction and navigation rules</a></h3>
 <ul>
 <li>The hamburger opens a Material 3 modal navigation drawer.</li>
+<li>The four primary tabs show the white and green italic IronPath wordmark beside the menu. Secondary pages keep their own titles and back arrows. Use the matching barbell on Plan setup, Active without a plan or on a rest day, and the empty History log. Keep the mark decorative and preserve the existing controls.</li>
 <li>System back and scrim tap close the drawer before leaving the current destination.</li>
 <li>Selecting a drawer destination closes the drawer and performs single-top navigation.</li>
 <li>Back from Manual, AI &amp; Privacy, About, or Account &amp; Backup returns to the previous primary destination.</li>
@@ -786,6 +787,12 @@
 <hr>
 <h2 id="feature-2-onboarding-and-optional-google-account"><a class="heading-anchor" href="#feature-2-onboarding-and-optional-google-account" aria-label="Link to Feature 2: Onboarding and optional Google account">Feature 2: Onboarding and optional Google account</a></h2>
 <h3 id="startup-behavior"><a class="heading-anchor" href="#startup-behavior" aria-label="Link to Startup behavior">Startup behavior</a></h3>
+<p><strong>High priority · Cold start with AndroidX SplashScreen (feat11.1.1)</strong></p>
+<p><strong>Home handoff (feat11.1.3)</strong></p>
+<p>Use the rising green bar with white plates on a dark background for the launcher icon. Keep it recognizable under round and themed icon masks. The system splash and Entry pair the same mark with the italic wordmark (white IRON, green PATH). Entry exposes the brand name once to screen readers.</p>
+<p>On the first MainActivity launch in a process, keep the AndroidX system splash with the full IronPath logo on the dark surface for at least one second from activity creation. Run startup checks and local data loading concurrently with this display interval. Never add the interval to the end of loading or repeat it on warm launches, recreation, navigation or retry.</p>
+<p>Entry remains interactive onboarding. Returning users go directly to the first committed Home content (no plan, active plan or completed week). Wait for the existing Home state only after profile verification and only for Home. Entry, recovery and restored non-Home screens must not depend on Home data. Do not add a splash activity or route.</p>
+<p>At two seconds from activity creation, allow drawing even if still waiting. Show “Opening IronPath” during startup checks or “Loading workouts…” on a slow Home, without a spinner. Continue loading. A timeout never completes onboarding, bypasses verification, chooses a route or reports content ready. Keep edge-to-edge. For new launches into Entry, Home or recovery, report fully drawn when usable content is committed for display, including the empty Home state. Exclude saved-state restoration from this signal because other tabs load independently.</p>
 <p>V5 persists whether onboarding has completed:</p>
 <ul>
 <li>first launch or explicit full local reset starts at Entry</li>

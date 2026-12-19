@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="80dp"
+    android:height="44dp"
+    android:viewportWidth="770"
+    android:viewportHeight="424">
+    <group android:translateX="-242" android:translateY="-337">
+        <path android:fillColor="@color/ironpath_green" android:pathData="@string/ironpath_bar" />
+        <path android:fillColor="@color/white" android:pathData="@string/ironpath_plates" />
+    </group>
+</vector>

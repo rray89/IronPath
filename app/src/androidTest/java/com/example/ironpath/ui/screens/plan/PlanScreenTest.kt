@@ -289,6 +289,7 @@ class PlanScreenTest {
             selectedDays = setOf(1, 5),
         )
 
+        composeRule.onNodeWithTag(TestTags.BRAND_MARK).assertIsDisplayed()
         composeRule
             .onNodeWithTag(TestTags.planGoal(PlanningGoal.HYPERTROPHY.slug))
             .assertIsSelected()

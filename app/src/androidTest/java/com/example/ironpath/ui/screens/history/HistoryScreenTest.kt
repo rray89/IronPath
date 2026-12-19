@@ -27,6 +27,7 @@ class HistoryScreenTest {
     fun emptyLogs_renderProductionCopy() {
         setHistoryContent(selectedTab = HistoryTab.Logs)
 
+        composeRule.onNodeWithTag(TestTags.BRAND_MARK).assertIsDisplayed()
         composeRule.onNodeWithText("No workout logs yet").assertIsDisplayed()
         composeRule.onNodeWithText("Completed workouts will appear here.").assertIsDisplayed()
     }
