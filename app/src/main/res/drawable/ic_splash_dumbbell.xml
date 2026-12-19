@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fit the full 150 x 96dp logo within the system's 192dp circular mask. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ironpath_logo"
+    android:insetLeft="24%"
+    android:insetRight="24%"
+    android:insetTop="33.33%"
+    android:insetBottom="33.33%" />

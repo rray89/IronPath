@@ -474,19 +474,32 @@ This screen is explanatory, not a provider selector.
 
 **High priority · Cold start with AndroidX SplashScreen (feat11.1.1)**
 
-On cold launch, MainActivity uses the AndroidX SplashScreen API to show the
-launcher foreground on IronPath’s dark surface in both system appearance modes.
-The system splash has no route or separate activity. Entry remains an interactive
-onboarding screen.
+**Home handoff (feat11.1.3)**
 
-Keep the splash only while the initial StartupState is Loading. Release it as soon
-as Compose commits the first screen, including profile verification, recovery or
-retry UI. Do not impose a minimum delay or show the splash again on retry.
+Use the rising green bar with white plates on a dark background for the
+launcher icon. Keep it recognizable under round and themed icon masks.
+The system splash and Entry pair the same mark with the italic wordmark
+(white IRON, green PATH). Entry exposes the brand name once to screen readers.
 
-After two seconds from activity creation, allow the next frame even if startup
-is still loading. Show the existing “Opening IronPath” screen while checks continue.
-The timeout never completes onboarding, bypasses verification or chooses a route.
-Keep edge-to-edge rendering when the app takes over.
+On the first MainActivity launch in a process, keep the AndroidX system splash
+with the full IronPath logo on the dark surface for at least one second
+from activity creation. Run startup checks and local data loading concurrently
+with this display interval. Never add the interval to the end of loading or
+repeat it on warm launches, recreation, navigation or retry.
+
+Entry remains interactive onboarding. Returning users go directly to the first
+committed Home content (no plan, active plan or completed week). Wait for the
+existing Home state only after profile verification and only for Home. Entry,
+recovery and restored non-Home screens must not depend on Home data. Do not
+add a splash activity or route.
+
+At two seconds from activity creation, allow drawing even if still waiting.
+Show “Opening IronPath” during startup checks or “Loading workouts…” on a slow
+Home, without a spinner. Continue loading. A timeout never completes onboarding,
+bypasses verification, chooses a route or reports content ready. Keep edge-to-edge.
+For new launches into Entry, Home or recovery, report fully drawn when usable
+content is committed for display, including the empty Home state. Exclude
+saved-state restoration from this signal because other tabs load independently.
 
 V5 persists whether onboarding has completed:
 
