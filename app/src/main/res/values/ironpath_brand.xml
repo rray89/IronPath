@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ironpath_charcoal">#0E0E0E</color>
+    <color name="ironpath_green">#39FF14</color>
+
+    <!-- Shared vector paths. The launcher centers just the bar, Entry and splash include the name. -->
+    <string name="ironpath_plates" translatable="false">M246,550 L264,532 H311 L328,549 V737 L311,754 H263 L246,737 Z M347,549 L364,532 H407 L431,556 V737 L414,754 H364 L347,737 Z M823,361 L840,344 H883 L907,368 V556 L890,573 H847 L823,549 Z M926,361 L943,344 H984 L1008,368 V556 L991,573 H943 L926,556 Z</string>
+    <string name="ironpath_bar" translatable="false">M430,614 H527 L716,425 H824 V482 H740 L551,671 H430 Z</string>
+</resources>

@@ -1,17 +1,8 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="192dp"
-    android:height="192dp"
-    android:viewportWidth="288"
-    android:viewportHeight="288">
-    <!-- Entry's dumbbell motif, inset within the system splash mask. -->
-    <path
-        android:fillColor="#20201F"
-        android:strokeColor="#6639FF14"
-        android:strokeWidth="2"
-        android:pathData="M100,84 H188 Q204,84 204,100 V188 Q204,204 188,204 H100 Q84,204 84,188 V100 Q84,84 100,84 Z" />
-    <group android:pivotX="144" android:pivotY="144" android:rotation="45">
-        <path
-            android:fillColor="#39FF14"
-            android:pathData="M99,140 H189 V148 H99 Z M106,128 H114 V160 H106 Z M117,120 H127 V168 H117 Z M161,120 H171 V168 H161 Z M174,128 H182 V160 H174 Z" />
-    </group>
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fit the full 150 x 96dp logo within the system's 192dp circular mask. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ironpath_logo"
+    android:insetLeft="24%"
+    android:insetRight="24%"
+    android:insetTop="33.33%"
+    android:insetBottom="33.33%" />

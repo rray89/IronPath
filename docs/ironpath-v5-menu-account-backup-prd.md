@@ -476,8 +476,13 @@ This screen is explanatory, not a provider selector.
 
 **Home handoff (feat11.1.3)**
 
+Use the rising green bar with white plates on a dark background for the
+launcher icon. Keep it recognizable under round and themed icon masks.
+The system splash and Entry pair the same mark with the italic wordmark
+(white IRON, green PATH). Entry exposes the brand name once to screen readers.
+
 On the first MainActivity launch in a process, keep the AndroidX system splash
-with Entry’s green dumbbell on IronPath’s dark surface for at least one second
+with the full IronPath logo on the dark surface for at least one second
 from activity creation. Run startup checks and local data loading concurrently
 with this display interval. Never add the interval to the end of loading or
 repeat it on warm launches, recreation, navigation or retry.

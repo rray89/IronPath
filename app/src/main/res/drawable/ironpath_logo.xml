@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="150dp"
+    android:height="96dp"
+    android:viewportWidth="930"
+    android:viewportHeight="600">
+    <group android:translateX="-168" android:translateY="-342">
+        <path android:fillColor="@color/ironpath_green" android:pathData="@string/ironpath_bar" />
+        <path android:fillColor="@color/white" android:pathData="@string/ironpath_plates" />
+
+        <!-- Outlined letters preserve the slant and counters at every system font scale. -->
+        <path
+            android:name="iron"
+            android:fillColor="@color/white"
+            android:fillType="evenOdd"
+            android:pathData="M169,940 L229,793 H272 L212,940 Z
+                M219,940 L279,793 H374 Q397,793 390,811 L368,865 Q364,877 354,880 L329,884 L359,940 H305 L279,885 L257,940 Z
+                M288,868 L305,826 H334 Q340,826 337,833 L331,848 Z
+                M368,920 L412,811 Q419,793 439,793 H498 Q521,793 513,813 L469,922 Q462,940 442,940 H383 Q360,940 368,920 Z
+                M421,899 Q419,905 425,905 H437 Q443,905 445,899 L472,832 Q474,826 468,826 H456 Q450,826 448,832 Z
+                M482,940 L542,793 H577 L585,858 L612,793 H649 L589,940 H556 L545,871 L517,940 Z" />
+        <path
+            android:name="path"
+            android:fillColor="@color/ironpath_green"
+            android:fillType="evenOdd"
+            android:pathData="M600,940 L659,793 H745 Q768,793 760,813 L737,870 Q731,885 714,885 H665 L643,940 Z
+                M678,853 L689,826 H715 Q721,826 718,833 L712,848 Q710,853 705,853 Z
+                M708,940 L811,793 H848 L852,940 H808 L810,899 L751,940 Z
+                M771,905 L812,834 L810,886 Z
+                M859,823 L871,793 H978 L966,823 H950 L903,940 H861 L908,823 Z
+                M927,940 L987,793 H1029 L1008,845 H1034 L1055,793 H1096 L1036,940 H995 L1018,884 H992 L969,940 Z" />
+    </group>
+</vector>
