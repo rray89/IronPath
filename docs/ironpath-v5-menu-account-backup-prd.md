@@ -1,7 +1,7 @@
 # IronPath v5 Menu, Account, and Backup PRD
 
 Date: 2026-07-26
-Last updated: 2026-12-16
+Last updated: 2026-12-19
 Status: Feat11.3 Experience Direction merged in PR #53; feat11.3.1 First Usable Slice accepted by BOSS on September 18, 2026 (RRA-59, PR #55); feat11.3.3 functional First Usable Slice accepted by BOSS on September 24, 2026 (RRA-63); feat11.4.1 account choices and explicit sign-out accepted by BOSS on September 29, 2026 (RRA-64, PR #59)
 
 ## Purpose
@@ -445,6 +445,10 @@ This screen is explanatory, not a provider selector.
 ### Interaction and navigation rules
 
 - The hamburger opens a Material 3 modal navigation drawer.
+- The four primary tabs show the white and green italic IronPath wordmark beside the
+  menu. Secondary pages keep their own titles and back arrows. Use the matching
+  barbell on Plan setup, Active without a plan or on a rest day, and the empty History
+  log. Keep the mark decorative and preserve the existing controls.
 - System back and scrim tap close the drawer before leaving the current destination.
 - Selecting a drawer destination closes the drawer and performs single-top navigation.
 - Back from Manual, AI & Privacy, About, or Account & Backup returns to the previous

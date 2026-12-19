@@ -79,6 +79,7 @@ import com.example.ironpath.domain.account.AccountExperienceCapabilities
 import com.example.ironpath.domain.account.AccountGateway
 import com.example.ironpath.domain.account.AccountState
 import com.example.ironpath.domain.time.TimeProvider
+import com.example.ironpath.ui.components.IronPathWordmark
 import com.example.ironpath.ui.navigation.BottomNavItem
 import com.example.ironpath.ui.navigation.IronPathDrawer
 import com.example.ironpath.ui.navigation.IronPathNavHost
@@ -553,35 +554,30 @@ fun IronPathApp(
                     ) {
                         TopAppBar(
                             title = {
-                                Text(
-                                    text = topBarTitle(currentRoute),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color =
-                                        if (chrome.navigationIcon == TopNavigationIcon.Menu) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    modifier =
-                                        if (chrome.navigationIcon == TopNavigationIcon.Menu) {
-                                            Modifier.clickable(
-                                                interactionSource =
-                                                    remember { MutableInteractionSource() },
-                                                indication = null,
-                                            ) {
-                                                val now = timeProvider.epochMillis()
-                                                if (now - devLastTapAt > 2000L) devTapCount = 0
-                                                devTapCount++
-                                                devLastTapAt = now
-                                                if (devTapCount >= 5) {
-                                                    devTapCount = 0
-                                                    navController.navigate(Route.DEV_TOOLS)
-                                                }
+                                if (chrome.navigationIcon == TopNavigationIcon.Menu) {
+                                    IronPathWordmark(
+                                        Modifier.clickable(
+                                            interactionSource =
+                                                remember { MutableInteractionSource() },
+                                            indication = null,
+                                        ) {
+                                            val now = timeProvider.epochMillis()
+                                            if (now - devLastTapAt > 2000L) devTapCount = 0
+                                            devTapCount++
+                                            devLastTapAt = now
+                                            if (devTapCount >= 5) {
+                                                devTapCount = 0
+                                                navController.navigate(Route.DEV_TOOLS)
                                             }
-                                        } else {
-                                            Modifier
                                         },
-                                )
+                                    )
+                                } else {
+                                    Text(
+                                        text = topBarTitle(currentRoute),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
                             },
                             navigationIcon = {
                                 when (chrome.navigationIcon) {

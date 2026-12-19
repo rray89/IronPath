@@ -75,6 +75,7 @@ class ActiveScreenTest {
         var planCalls = 0
         setContent(ActiveUiState.NoPlan, onNavigateToPlan = { planCalls++ })
 
+        composeRule.onNodeWithTag(TestTags.BRAND_MARK).assertIsDisplayed()
         composeRule.onNodeWithText("NO WORKOUT READY YET").assertIsDisplayed()
         composeRule.onNodeWithText("OPEN PLAN").performClick()
         composeRule.runOnIdle { assertEquals(1, planCalls) }
@@ -84,6 +85,7 @@ class ActiveScreenTest {
     fun restDay_withAndWithoutNextDate_rendersContract() {
         setContent(ActiveUiState.RestDay("Wednesday"))
 
+        composeRule.onNodeWithTag(TestTags.BRAND_MARK).assertIsDisplayed()
         composeRule.onNodeWithText("NO WORKOUT TODAY").assertIsDisplayed()
         composeRule.onNodeWithText("Your next workout is on Wednesday.").assertIsDisplayed()
     }

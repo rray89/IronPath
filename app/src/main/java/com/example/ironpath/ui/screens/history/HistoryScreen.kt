@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +49,7 @@ import com.example.ironpath.data.local.entity.PersonalRecord
 import com.example.ironpath.data.local.entity.RecordSource
 import com.example.ironpath.data.local.entity.WorkoutLog
 import com.example.ironpath.ui.components.GreenGradientButton
+import com.example.ironpath.ui.components.IronPathMark
 import com.example.ironpath.ui.testing.TestTags
 import com.example.ironpath.ui.theme.IronPathTheme
 import com.example.ironpath.ui.theme.SurfaceContainerHigh
@@ -245,18 +245,7 @@ private fun LogsContent(
 @Composable
 private fun LogsEmptyState(modifier: Modifier = Modifier) {
     ScrollableCenteredEmptyState(modifier = modifier) {
-        Box(
-            modifier =
-                Modifier.size(64.dp).background(SurfaceContainerHigh, RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Default.FitnessCenter,
-                contentDescription = null,
-                modifier = Modifier.size(32.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        IronPathMark()
 
         Spacer(Modifier.height(16.dp))
 

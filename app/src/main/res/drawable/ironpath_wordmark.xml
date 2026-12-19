@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="132dp"
+    android:height="21dp"
+    android:viewportWidth="930"
+    android:viewportHeight="150">
+    <group android:translateX="-168" android:translateY="-792">
+        <path
+            android:name="iron"
+            android:fillColor="@color/white"
+            android:fillType="evenOdd"
+            android:pathData="@string/ironpath_iron_letters" />
+        <path
+            android:name="path"
+            android:fillColor="@color/ironpath_green"
+            android:fillType="evenOdd"
+            android:pathData="@string/ironpath_path_letters" />
+    </group>
+</vector>

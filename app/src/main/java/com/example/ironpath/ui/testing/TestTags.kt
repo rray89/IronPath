@@ -4,6 +4,7 @@ import java.util.Locale
 
 /** Stable semantics identifiers for fields and repeated rows whose visible text is ambiguous. */
 object TestTags {
+    const val BRAND_MARK = "brand_mark"
     const val APP_CONTENT = "app_content"
     const val ENTRY_GET_STARTED = "entry_get_started"
     const val ACCOUNT_PREVIEW_LONG_PRESS_RESTORE = "account_preview_long_press_restore"

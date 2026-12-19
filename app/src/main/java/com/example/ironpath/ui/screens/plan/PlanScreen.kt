@@ -64,6 +64,7 @@ import com.example.ironpath.domain.planner.RuleExerciseForm
 import com.example.ironpath.domain.planner.RuleExerciseRemoval
 import com.example.ironpath.domain.planner.TrainingExperience
 import com.example.ironpath.ui.components.GreenGradientButton
+import com.example.ironpath.ui.components.IronPathMark
 import com.example.ironpath.ui.screens.home.dayOfWeekAbbrev
 import com.example.ironpath.ui.testing.TestTags
 import com.example.ironpath.ui.theme.IronPathTheme
@@ -416,11 +417,19 @@ private fun PlanSetupScreen(
     ) {
         Spacer(Modifier.height(16.dp))
 
-        Text(
-            text = "Primary Goal",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Primary Goal",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            IronPathMark(Modifier.size(48.dp, 27.dp))
+        }
 
         Spacer(Modifier.height(12.dp))
 
