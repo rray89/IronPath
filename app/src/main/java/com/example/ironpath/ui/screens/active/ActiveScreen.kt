@@ -456,7 +456,17 @@ private fun SetRow(
     nowMillis: () -> Long,
     modifier: Modifier = Modifier,
 ) {
-    val isDone = set.reps != null && set.weightKg != null
+    // The latest edit stays the base for the next one until storage returns it. Otherwise typing
+    // reps right after a weight could write the old weight back.
+    var pendingEdit by remember(set.id) { mutableStateOf<SessionSet?>(null) }
+    if (pendingEdit == set) pendingEdit = null
+    val current = pendingEdit ?: set
+    val submitEdit = { edit: (SessionSet) -> SessionSet ->
+        val updated = edit(pendingEdit ?: set)
+        pendingEdit = updated
+        onUpdateSet(updated)
+    }
+    val isDone = current.reps != null && current.weightKg != null
 
     Row(
         modifier =
@@ -494,11 +504,11 @@ private fun SetRow(
         // Weight input
         CompactNumberField(
             value =
-                set.weightKg?.let {
+                current.weightKg?.let {
                     if (it == it.toLong().toDouble()) it.toInt().toString() else it.toString()
                 } ?: "",
             onValueChange = { text ->
-                onUpdateSet(SessionSetInput.withWeight(set, text, nowMillis()))
+                submitEdit { SessionSetInput.withWeight(it, text, nowMillis()) }
             },
             accessibilityLabel = "Weight for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setWeight(set.id),
@@ -510,9 +520,9 @@ private fun SetRow(
 
         // Reps input
         CompactNumberField(
-            value = set.reps?.toString() ?: "",
+            value = current.reps?.toString() ?: "",
             onValueChange = { text ->
-                onUpdateSet(SessionSetInput.withReps(set, text, nowMillis()))
+                submitEdit { SessionSetInput.withReps(it, text, nowMillis()) }
             },
             accessibilityLabel = "Repetitions for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setReps(set.id),
@@ -551,8 +561,8 @@ private fun CompactNumberField(
 
     var isFocused by remember { mutableStateOf(false) }
 
-    // While editing, the typed text wins: the stored number cannot represent "62." and may arrive
-    // after later keys. Otherwise show what is stored.
+    // While editing, the typed text wins, because a number cannot represent "62.". Otherwise show
+    // the set's value.
     if (!isFocused && tfv.text != value) {
         tfv = TextFieldValue(value, TextRange(value.length))
     }

@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -49,6 +51,8 @@ constructor(
 
     private val activeSession = sessionRepository.observeActiveSession()
     private var finishInProgress = false
+    /** Keeps set edits in typing order, and lets them land before the workout is finished. */
+    private val sessionWrites = Mutex()
     private val _startState = MutableStateFlow(WorkoutStartUiState())
     val startState = _startState.asStateFlow()
 
@@ -174,7 +178,9 @@ constructor(
         if (profileGenerationToken != null && expectedProfileGeneration == null) return
         viewModelScope.launch {
             try {
-                sessionRepository.updateSet(set, expectedProfileGeneration)
+                sessionWrites.withLock {
+                    sessionRepository.updateSet(set, expectedProfileGeneration)
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
@@ -231,11 +237,9 @@ constructor(
                         exerciseCount = exs.size,
                     )
 
-                sessionRepository.completeSession(
-                    session.id,
-                    log,
-                    expectedProfileGeneration,
-                )
+                sessionWrites.withLock {
+                    sessionRepository.completeSession(session.id, log, expectedProfileGeneration)
+                }
 
                 _elapsedSeconds.value = 0
             } catch (cancellation: CancellationException) {

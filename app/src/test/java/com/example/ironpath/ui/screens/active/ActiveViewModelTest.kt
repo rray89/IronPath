@@ -315,6 +315,30 @@ class ActiveViewModelTest {
         coVerify(exactly = 1) { sessionRepository.updateSet(set) }
     }
 
+    @Test
+    fun `set edits are written in order and finish waits for them`() = runTestCancelling {
+        val first = SessionSet("set1", "sex1", 1, reps = 5, weightKg = 62.0)
+        val second = first.copy(weightKg = 62.5)
+        val gate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        coEvery { sessionRepository.updateSet(first) } coAnswers
+            {
+                gate.await()
+                calls += "first"
+            }
+        coEvery { sessionRepository.updateSet(second) } coAnswers { calls += "second" }
+        coEvery { sessionRepository.getActiveSession() } returns session
+        coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
+        coEvery { sessionRepository.completeSession(any(), any()) } coAnswers { calls += "finish" }
+
+        viewModel.updateSet(first)
+        viewModel.updateSet(second)
+        viewModel.finishWorkout {}
+        gate.complete(Unit)
+
+        assertEquals(listOf("first", "second", "finish"), calls)
+    }
+
     // -- addExtraSet --
 
     @Test

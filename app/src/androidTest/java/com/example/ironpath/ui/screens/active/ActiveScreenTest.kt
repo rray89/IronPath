@@ -221,6 +221,48 @@ class ActiveScreenTest {
     }
 
     @Test
+    fun repsTypedBeforeWeightIsStored_keepTheNewWeight() {
+        val initialSet = SessionSet("set-a", squat.id, 1, weightKg = 62.0)
+        val state =
+            mutableStateOf<ActiveUiState>(
+                ActiveUiState.InSession(session, listOf(squat), listOf(initialSet))
+            )
+        val writes = mutableListOf<SessionSet>()
+        setStatefulContent(state, nowMillis = { 1L }) { writes += it }
+
+        // No storage update arrives between the two fields.
+        composeRule.onNodeWithTag(TestTags.setWeight(initialSet.id)).performTextReplacement("62.5")
+        composeRule.onNodeWithTag(TestTags.setReps(initialSet.id)).performTextReplacement("5")
+
+        composeRule.runOnIdle {
+            assertEquals(62.5, writes.last().weightKg ?: 0.0, 0.0)
+            assertEquals(5, writes.last().reps)
+        }
+    }
+
+    @Test
+    fun refocusingWeightBeforeItIsStored_keepsShowingTheNewWeight() {
+        val initialSet = SessionSet("set-a", squat.id, 1, weightKg = 62.0)
+        val state =
+            mutableStateOf<ActiveUiState>(
+                ActiveUiState.InSession(session, listOf(squat), listOf(initialSet))
+            )
+        val writes = mutableListOf<SessionSet>()
+        setStatefulContent(state, nowMillis = { 1L }) { writes += it }
+        val weight = composeRule.onNodeWithTag(TestTags.setWeight(initialSet.id))
+
+        weight.performTextReplacement("62.5")
+        composeRule.onNodeWithTag(TestTags.setReps(initialSet.id)).performClick()
+        weight.assertTextEquals("62.5")
+        weight.performClick()
+        composeRule.runOnIdle {
+            state.value = ActiveUiState.InSession(session, listOf(squat), listOf(writes.last()))
+        }
+
+        weight.assertTextEquals("62.5")
+    }
+
+    @Test
     fun invalidWeight_isNotStoredAndClearsWhenLeavingTheField() {
         val initialSet = SessionSet("set-a", squat.id, 1, reps = 5, weightKg = 60.0)
         val state =
