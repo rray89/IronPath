@@ -289,6 +289,27 @@ class ActiveScreenTest {
     }
 
     @Test
+    fun clearedWeight_staysEmptyWhenLeavingBeforeItIsStored() {
+        val initialSet = SessionSet("set-a", squat.id, 1, weightKg = 60.0)
+        val state =
+            mutableStateOf<ActiveUiState>(
+                ActiveUiState.InSession(session, listOf(squat), listOf(initialSet))
+            )
+        val stored = mutableListOf(initialSet)
+        setStatefulContent(state, nowMillis = { 1L }) { _, _, edit ->
+            stored += edit(stored.last())
+        }
+        val weight = composeRule.onNodeWithTag(TestTags.setWeight(initialSet.id))
+
+        weight.performTextReplacement("")
+        composeRule.onNodeWithTag(TestTags.setReps(initialSet.id)).performClick()
+        weight.assertTextEquals("")
+        weight.performTextInput("62.5")
+
+        composeRule.runOnIdle { assertEquals(62.5, stored.last().weightKg ?: 0.0, 0.0) }
+    }
+
+    @Test
     fun failedSave_restoresTheStoredWeightAndExplains() {
         val stored = SessionSet("set-a", squat.id, 1, reps = 5, weightKg = 60.0)
         val saveState = mutableStateOf(SetSaveUiState())

@@ -577,20 +577,22 @@ private fun CompactNumberField(
     var tfv by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
 
     var isFocused by remember { mutableStateOf(false) }
-    var isEditing by remember { mutableStateOf(false) }
+    var hasTyped by remember { mutableStateOf(false) }
 
     var seenFailedSaves by remember { mutableStateOf(failedSaves) }
 
-    // Only this field changes its value, so valid typed text stays: storage may answer late, and a
-    // number cannot represent "62.". Text that is not a valid number is dropped on leaving the
-    // field, and a failed save returns to what is stored.
+    // Only this field changes its value. After the first key the text stays as typed, because
+    // storage may answer late and a number cannot represent "62.". Only a failed save returns to
+    // what is stored.
     val typedNumber = parse(tfv.text)
-    val isStored = tfv.text == value || (typedNumber != null && typedNumber == parse(value))
-    if (seenFailedSaves != failedSaves || (!isFocused && typedNumber == null)) {
+    if (seenFailedSaves != failedSaves) {
         seenFailedSaves = failedSaves
-        isEditing = false
+        hasTyped = false
     }
-    if (!isEditing && !isStored) {
+    if (hasTyped) {
+        // Invalid text is stored as empty, so show that on leaving the field.
+        if (!isFocused && typedNumber == null && tfv.text.isNotEmpty()) tfv = TextFieldValue("")
+    } else if (tfv.text != value && (typedNumber == null || typedNumber != parse(value))) {
         tfv = TextFieldValue(value, TextRange(value.length))
     }
 
@@ -603,7 +605,7 @@ private fun CompactNumberField(
             val textChanged = newTfv.text != tfv.text
             tfv = newTfv
             if (textChanged) {
-                isEditing = true
+                hasTyped = true
                 onValueChange(newTfv.text)
             }
         },

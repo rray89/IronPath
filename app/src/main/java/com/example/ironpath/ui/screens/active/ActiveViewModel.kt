@@ -199,8 +199,9 @@ constructor(
                     // The workout is being removed with the account.
                 } catch (_: Exception) {
                     // Recorded under the lock, so a waiting finish sees it.
-                    // A newer edit of the same field is already queued and replaces this one.
-                    if (latestEdits[key] == editNumber) {
+                    // A newer edit of the same field replaces this one, unless a finish may be
+                    // waiting ahead of it.
+                    if (latestEdits[key] == editNumber || finishInProgress) {
                         _setSaveState.update { it.withFailure(key) }
                     }
                 }

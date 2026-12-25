@@ -405,6 +405,29 @@ class ActiveViewModelTest {
         }
 
     @Test
+    fun `edit typed after finish does not hide an earlier failure from it`() = runTestCancelling {
+        val gate = CompletableDeferred<Unit>()
+        val first = { set: SessionSet -> set.copy(weightKg = 62.0) }
+        val second = { set: SessionSet -> set.copy(weightKg = 62.5) }
+        coEvery { sessionRepository.updateSet("set1", null, first) } coAnswers
+            {
+                gate.await()
+                throw IllegalStateException("busy")
+            }
+        coEvery { sessionRepository.updateSet("set1", null, second) } returns Unit
+        coEvery { sessionRepository.getActiveSession() } returns session
+        coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
+
+        viewModel.updateSet("set1", SetField.Weight, first)
+        viewModel.finishWorkout {}
+        viewModel.updateSet("set1", SetField.Weight, second)
+        gate.complete(Unit)
+
+        coVerify(exactly = 0) { sessionRepository.completeSession(any(), any()) }
+        coVerify(exactly = 1) { sessionRepository.updateSet("set1", null, second) }
+    }
+
+    @Test
     fun `finishing clears a failure so the next workout starts clean`() = runTestCancelling {
         coEvery { sessionRepository.updateSet("set1", null, any()) } throws
             IllegalStateException("disk full")
