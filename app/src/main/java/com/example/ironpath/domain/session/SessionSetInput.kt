@@ -4,7 +4,7 @@ import com.example.ironpath.data.local.entity.SessionSet
 
 object SessionSetInput {
     fun withWeight(set: SessionSet, text: String, nowMillis: Long): SessionSet {
-        val weight = text.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+        val weight = text.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
         return applyCompletion(set.copy(weightKg = weight), nowMillis)
     }
 

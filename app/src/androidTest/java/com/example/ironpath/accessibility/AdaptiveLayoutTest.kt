@@ -538,6 +538,34 @@ class AdaptiveLayoutTest {
     }
 
     @Test
+    fun homeMissedWorkout_compactPortraitAt200Percent_keepsNextWeekReachable() {
+        setAdaptiveContent(COMPACT_PORTRAIT) {
+            HomeContent(
+                uiState =
+                    HomeUiState.ActivePlan(
+                        plan = plan,
+                        workouts = listOf(workout),
+                        planned = 1,
+                        completed = 0,
+                        todayWorkout = null,
+                        nextWorkout = null,
+                        hasActiveSession = false,
+                        canPlanNextWeek = true,
+                    ),
+                onNavigateToPlan = {},
+                onNavigateToActive = {},
+                onOpenWorkoutPreview = {},
+            )
+        }
+        composeRule
+            .onNodeWithText("PLAN NEXT WEEK")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertMinimumTouchTarget("Plan next week")
+    }
+
+    @Test
     fun workoutPreview_compactLandscapeAt200Percent_keepsNavigationAndStartReachable() {
         setAdaptiveContent(COMPACT_LANDSCAPE) {
             WorkoutPreviewContent(
@@ -605,7 +633,8 @@ class AdaptiveLayoutTest {
                         ),
                         null,
                         null,
-                        false
+                        false,
+                        canPlanNextWeek = true
                     ),
                 selectedGoal = PlanningGoal.STRENGTH,
                 selectedDays = setOf(1),

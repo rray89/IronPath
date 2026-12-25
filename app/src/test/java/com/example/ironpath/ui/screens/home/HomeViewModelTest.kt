@@ -148,6 +148,32 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `uiState offers next week when only missed workouts remain`() = runTest {
+        val today = timeProvider.today()
+        val missed = makeWorkout("missed", 1, scheduledDate = today.minusDays(1).toString())
+        val done = makeWorkout("done", 2, WorkoutStatus.Completed, today.minusDays(2).toString())
+        viewModel.uiState.test {
+            planFlow.value = activePlan
+            workoutsFlow.value = listOf(missed, done)
+            var state = awaitState(HomeUiState.ActivePlan::class.java)
+            while (state.planned != 2) state = awaitState(HomeUiState.ActivePlan::class.java)
+            assertTrue(state.canPlanNextWeek)
+            assertEquals(1, state.completed)
+
+            sessionFlow.value = fakeSession
+            state = awaitState(HomeUiState.ActivePlan::class.java)
+            assertFalse(state.canPlanNextWeek)
+
+            sessionFlow.value = null
+            workoutsFlow.value =
+                listOf(missed, done, makeWorkout("due", 3, scheduledDate = today.toString()))
+            while (state.planned != 3) state = awaitState(HomeUiState.ActivePlan::class.java)
+            assertFalse(state.canPlanNextWeek)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `uiState hasActiveSession is true when session is non-null`() = runTest {
         viewModel.uiState.test {
             planFlow.value = activePlan

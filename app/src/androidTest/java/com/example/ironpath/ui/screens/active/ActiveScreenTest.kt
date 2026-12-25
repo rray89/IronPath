@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.ironpath.data.local.entity.ActiveSession
@@ -164,6 +165,81 @@ class ActiveScreenTest {
                     "Squat set 1, complete",
                 )
             )
+    }
+
+    @Test
+    fun decimalWeightTypedKeyByKey_isKeptAcrossStorageRoundTrips() {
+        val initialSet = SessionSet("set-a", squat.id, 1, reps = 5)
+        val state =
+            mutableStateOf<ActiveUiState>(
+                ActiveUiState.InSession(session, listOf(squat), listOf(initialSet))
+            )
+        var latest: SessionSet? = null
+        setStatefulContent(state, nowMillis = { 1L }) { updated ->
+            latest = updated
+            val current = state.value as ActiveUiState.InSession
+            state.value = current.copy(sets = listOf(updated))
+        }
+
+        val weight = composeRule.onNodeWithTag(TestTags.setWeight(initialSet.id))
+        weight.performClick()
+        listOf("6" to "6", "2" to "62", "." to "62.", "5" to "62.5").forEach { (key, shown) ->
+            weight.performTextInput(key)
+            composeRule.waitForIdle()
+            weight.assertTextEquals(shown)
+        }
+
+        composeRule.runOnIdle { assertEquals(62.5, latest?.weightKg ?: 0.0, 0.0) }
+    }
+
+    @Test
+    fun lateStorageUpdate_doesNotDropKeysTypedMeanwhile() {
+        val initialSet = SessionSet("set-a", squat.id, 1)
+        val state =
+            mutableStateOf<ActiveUiState>(
+                ActiveUiState.InSession(session, listOf(squat), listOf(initialSet))
+            )
+        val pending = mutableListOf<SessionSet>()
+        setStatefulContent(state, nowMillis = { 1L }) { pending += it }
+
+        val weight = composeRule.onNodeWithTag(TestTags.setWeight(initialSet.id))
+        weight.performClick()
+        weight.performTextInput("6")
+        weight.performTextInput("2")
+        composeRule.runOnIdle {
+            state.value = ActiveUiState.InSession(session, listOf(squat), listOf(pending.first()))
+        }
+        weight.assertTextEquals("62")
+
+        // Leaving the field shows what is stored.
+        composeRule.runOnIdle {
+            state.value = ActiveUiState.InSession(session, listOf(squat), listOf(pending.last()))
+        }
+        composeRule.onNodeWithTag(TestTags.setReps(initialSet.id)).performClick()
+        weight.assertTextEquals("62")
+        composeRule.runOnIdle { assertEquals(2, pending.size) }
+    }
+
+    @Test
+    fun invalidWeight_isNotStoredAndClearsWhenLeavingTheField() {
+        val initialSet = SessionSet("set-a", squat.id, 1, reps = 5, weightKg = 60.0)
+        val state =
+            mutableStateOf<ActiveUiState>(
+                ActiveUiState.InSession(session, listOf(squat), listOf(initialSet))
+            )
+        setStatefulContent(state, nowMillis = { 1L }) { updated ->
+            state.value = ActiveUiState.InSession(session, listOf(squat), listOf(updated))
+        }
+
+        val weight = composeRule.onNodeWithTag(TestTags.setWeight(initialSet.id))
+        weight.performClick()
+        weight.performTextReplacement("-5")
+        composeRule.onNodeWithTag(TestTags.setReps(initialSet.id)).performClick()
+
+        weight.assertTextEquals("")
+        composeRule.runOnIdle {
+            assertNull((state.value as ActiveUiState.InSession).sets.single().weightKg)
+        }
     }
 
     @Test

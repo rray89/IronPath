@@ -332,6 +332,7 @@ internal fun PlanContent(
                         todayWorkout = uiState.todayWorkout,
                         nextWorkout = uiState.nextWorkout,
                         hasActiveSession = uiState.hasActiveSession,
+                        canPlanNextWeek = uiState.canPlanNextWeek,
                         onStartWorkout = onStartWorkout,
                         onOpenWorkoutPreview = onOpenWorkoutPreview,
                         modifier = Modifier,
@@ -899,6 +900,7 @@ private fun PlanAcceptedScreen(
     todayWorkout: PlannedWorkout?,
     nextWorkout: PlannedWorkout?,
     hasActiveSession: Boolean,
+    canPlanNextWeek: Boolean,
     onStartWorkout: () -> Unit,
     onOpenWorkoutPreview: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -945,7 +947,7 @@ private fun PlanAcceptedScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            if (planned > 0 && completed == planned) {
+            if (canPlanNextWeek) {
                 Spacer(Modifier.height(24.dp))
                 GreenGradientButton(text = "Plan Next Week", onClick = onPlanNextWeek)
             }

@@ -502,6 +502,7 @@ private fun SetRow(
             },
             accessibilityLabel = "Weight for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setWeight(set.id),
+            keyboardType = KeyboardType.Decimal,
             modifier = Modifier.weight(1f),
         )
 
@@ -515,6 +516,7 @@ private fun SetRow(
             },
             accessibilityLabel = "Repetitions for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setReps(set.id),
+            keyboardType = KeyboardType.Number,
             modifier = Modifier.weight(1f),
         )
 
@@ -541,17 +543,20 @@ private fun CompactNumberField(
     onValueChange: (String) -> Unit,
     accessibilityLabel: String,
     fieldTestTag: String,
+    keyboardType: KeyboardType,
     modifier: Modifier = Modifier,
 ) {
     // Use TextFieldValue to preserve cursor position across recompositions
     var tfv by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
 
-    // Sync when external value changes (pre-fill or DB roundtrip)
-    if (tfv.text != value) {
+    var isFocused by remember { mutableStateOf(false) }
+
+    // While editing, the typed text wins: the stored number cannot represent "62." and may arrive
+    // after later keys. Otherwise show what is stored.
+    if (!isFocused && tfv.text != value) {
         tfv = TextFieldValue(value, TextRange(value.length))
     }
 
-    var isFocused by remember { mutableStateOf(false) }
     val borderColor =
         if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
 
@@ -576,7 +581,7 @@ private fun CompactNumberField(
                 color = MaterialTheme.colorScheme.onSurface,
             ),
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         decorationBox = { innerTextField ->
             Box(

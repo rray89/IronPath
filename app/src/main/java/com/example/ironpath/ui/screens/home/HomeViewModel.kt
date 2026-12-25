@@ -6,6 +6,7 @@ import com.example.ironpath.data.local.entity.PlannedWorkout
 import com.example.ironpath.data.local.entity.WeeklyPlan
 import com.example.ironpath.data.repository.PlanRepository
 import com.example.ironpath.data.repository.SessionRepository
+import com.example.ironpath.domain.planner.canPlanNextWeek
 import com.example.ironpath.domain.planner.findNextUpcomingWorkout
 import com.example.ironpath.domain.planner.findWorkoutScheduledToday
 import com.example.ironpath.domain.time.TimeProvider
@@ -65,6 +66,8 @@ constructor(
                                 todayWorkout = todayWorkout,
                                 nextWorkout = nextWorkout,
                                 hasActiveSession = hasActiveSession,
+                                canPlanNextWeek =
+                                    !hasActiveSession && workouts.canPlanNextWeek(today),
                             )
                         }
                     }
@@ -86,6 +89,7 @@ sealed interface HomeUiState {
         val todayWorkout: PlannedWorkout?,
         val nextWorkout: PlannedWorkout?,
         val hasActiveSession: Boolean,
+        val canPlanNextWeek: Boolean = false,
     ) : HomeUiState
 
     data class WeekComplete(

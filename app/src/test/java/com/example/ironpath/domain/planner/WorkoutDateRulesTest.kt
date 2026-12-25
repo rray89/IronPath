@@ -8,7 +8,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkoutDateRulesTest {
@@ -51,6 +53,24 @@ class WorkoutDateRulesTest {
             title = id,
             status = status,
         )
+
+    @Test
+    fun `next week can be planned once nothing is left to train`() {
+        val today = LocalDate.parse("2026-07-16")
+        val missed = workout("missed", "2026-07-15", dayOfWeek = 3)
+        val done = workout("done", "2026-07-14", dayOfWeek = 2, status = WorkoutStatus.Completed)
+        val skipped = workout("skipped", "2026-07-17", status = WorkoutStatus.Skipped)
+        val dueToday = workout("today", today.toString(), dayOfWeek = 4)
+        val later = workout("later", "2026-07-19", dayOfWeek = 7)
+
+        assertTrue(listOf(done).canPlanNextWeek(today))
+        assertTrue(listOf(done, missed, skipped).canPlanNextWeek(today))
+        assertTrue(listOf(missed).canPlanNextWeek(today))
+        assertFalse(listOf(done, missed, dueToday).canPlanNextWeek(today))
+        assertFalse(listOf(done, missed, later).canPlanNextWeek(today))
+        assertTrue(listOf(done, missed, dueToday).canPlanNextWeek(today.plusDays(1)))
+        assertFalse(emptyList<PlannedWorkout>().canPlanNextWeek(today))
+    }
 
     @Test
     fun `today ignores invalid completed skipped and past workouts`() {
