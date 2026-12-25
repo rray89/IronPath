@@ -2,6 +2,8 @@ package com.example.ironpath.ui.screens.active
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ironpath.data.local.AccountDeletionInProgressException
+import com.example.ironpath.data.local.StaleProfileGenerationException
 import com.example.ironpath.data.local.entity.ActiveSession
 import com.example.ironpath.data.local.entity.PlannedWorkout
 import com.example.ironpath.data.local.entity.SessionExercise
@@ -31,8 +33,11 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -49,6 +54,12 @@ constructor(
 
     private val activeSession = sessionRepository.observeActiveSession()
     private var finishInProgress = false
+    /** Keeps set edits in typing order, and lets them land before the workout is finished. */
+    private val sessionWrites = Mutex()
+    private val latestEdits = mutableMapOf<Pair<String, SetField>, Int>()
+    private var checkedFailureCount = 0
+    private val _setSaveState = MutableStateFlow(SetSaveUiState())
+    val setSaveState = _setSaveState.asStateFlow()
     private val _startState = MutableStateFlow(WorkoutStartUiState())
     val startState = _startState.asStateFlow()
 
@@ -169,16 +180,31 @@ constructor(
         }
     }
 
-    fun updateSet(set: SessionSet) {
+    fun updateSet(setId: String, field: SetField, edit: (SessionSet) -> SessionSet) {
         val expectedProfileGeneration = profileGenerationToken?.current()
         if (profileGenerationToken != null && expectedProfileGeneration == null) return
+        val key = setId to field
+        val editNumber = (latestEdits[key] ?: 0) + 1
+        latestEdits[key] = editNumber
         viewModelScope.launch {
-            try {
-                sessionRepository.updateSet(set, expectedProfileGeneration)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                // Stale workout edits are discarded after a profile reset.
+            sessionWrites.withLock {
+                try {
+                    sessionRepository.updateSet(setId, expectedProfileGeneration, edit)
+                    _setSaveState.update { it.copy(unsaved = it.unsaved - key) }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: StaleProfileGenerationException) {
+                    // Stale workout edits are discarded after a profile reset.
+                } catch (_: AccountDeletionInProgressException) {
+                    // The workout is being removed with the account.
+                } catch (_: Exception) {
+                    // Recorded under the lock, so a waiting finish sees it.
+                    // A newer edit of the same field replaces this one, unless a finish may be
+                    // waiting ahead of it.
+                    if (latestEdits[key] == editNumber || finishInProgress) {
+                        _setSaveState.update { it.withFailure(key) }
+                    }
+                }
             }
         }
     }
@@ -231,12 +257,19 @@ constructor(
                         exerciseCount = exs.size,
                     )
 
-                sessionRepository.completeSession(
-                    session.id,
-                    log,
-                    expectedProfileGeneration,
-                )
+                sessionWrites.withLock {
+                    // After a lost edit, the first tap only points the user to the notice.
+                    val saveState = _setSaveState.value
+                    if (
+                        saveState.hasUnsavedEdits && saveState.failureCount != checkedFailureCount
+                    ) {
+                        checkedFailureCount = saveState.failureCount
+                        return@launch
+                    }
+                    sessionRepository.completeSession(session.id, log, expectedProfileGeneration)
+                }
 
+                _setSaveState.update { it.copy(unsaved = emptySet()) }
                 _elapsedSeconds.value = 0
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -248,6 +281,31 @@ constructor(
             onComplete()
         }
     }
+}
+
+/**
+ * [failures] counts lost edits per set field, so only that field returns to its stored value.
+ * [unsaved] lists the fields whose latest edit is still lost.
+ */
+data class SetSaveUiState(
+    val failures: Map<Pair<String, SetField>, Int> = emptyMap(),
+    val unsaved: Set<Pair<String, SetField>> = emptySet(),
+) {
+    val failureCount: Int
+        get() = failures.values.sum()
+
+    val hasUnsavedEdits: Boolean
+        get() = unsaved.isNotEmpty()
+
+    fun failuresOf(setId: String, field: SetField): Int = failures[setId to field] ?: 0
+
+    fun withFailure(key: Pair<String, SetField>) =
+        SetSaveUiState(failures + (key to (failures[key] ?: 0) + 1), unsaved + key)
+}
+
+enum class SetField {
+    Weight,
+    Reps,
 }
 
 sealed interface ActiveUiState {

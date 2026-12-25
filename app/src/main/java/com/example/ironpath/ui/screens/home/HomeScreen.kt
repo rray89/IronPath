@@ -93,7 +93,13 @@ internal fun HomeContent(
         }
         HomeUiState.NoPlan -> HomeEmptyState(onNavigateToPlan, modifier)
         is HomeUiState.ActivePlan ->
-            HomeActivePlanState(uiState, onNavigateToActive, onOpenWorkoutPreview, modifier)
+            HomeActivePlanState(
+                uiState,
+                onPlanNextWeek,
+                onNavigateToActive,
+                onOpenWorkoutPreview,
+                modifier,
+            )
         is HomeUiState.WeekComplete -> HomeWeekCompleteState(uiState, onPlanNextWeek, modifier)
     }
 }
@@ -182,6 +188,7 @@ private fun HomeEmptyState(
 @Composable
 private fun HomeActivePlanState(
     state: HomeUiState.ActivePlan,
+    onPlanNextWeek: () -> Unit,
     onNavigateToActive: () -> Unit,
     onOpenWorkoutPreview: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -252,6 +259,15 @@ private fun HomeActivePlanState(
                             )
                         },
                     )
+                } else if (state.canPlanNextWeek) {
+                    Text(
+                        text =
+                            "No workouts left in this plan. You completed ${state.completed} of ${state.planned}.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    GreenGradientButton(text = "Plan Next Week", onClick = onPlanNextWeek)
                 }
             }
         }
@@ -273,7 +289,7 @@ private fun HomeActivePlanState(
 
         // Up Next section
         val upcomingWorkouts = state.workouts.filter { it.status.name == "Upcoming" }
-        if (upcomingWorkouts.isNotEmpty()) {
+        if (upcomingWorkouts.isNotEmpty() && !state.canPlanNextWeek) {
             Text(
                 text = "UP NEXT",
                 style = MaterialTheme.typography.labelLarge,

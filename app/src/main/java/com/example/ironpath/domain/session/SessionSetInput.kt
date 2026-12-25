@@ -3,14 +3,17 @@ package com.example.ironpath.domain.session
 import com.example.ironpath.data.local.entity.SessionSet
 
 object SessionSetInput {
+    fun parseWeight(text: String): Double? =
+        text.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+
+    fun parseReps(text: String): Int? = text.toIntOrNull()?.takeIf { it > 0 }
+
     fun withWeight(set: SessionSet, text: String, nowMillis: Long): SessionSet {
-        val weight = text.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
-        return applyCompletion(set.copy(weightKg = weight), nowMillis)
+        return applyCompletion(set.copy(weightKg = parseWeight(text)), nowMillis)
     }
 
     fun withReps(set: SessionSet, text: String, nowMillis: Long): SessionSet {
-        val reps = text.toIntOrNull()?.takeIf { it > 0 }
-        return applyCompletion(set.copy(reps = reps), nowMillis)
+        return applyCompletion(set.copy(reps = parseReps(text)), nowMillis)
     }
 
     private fun applyCompletion(set: SessionSet, nowMillis: Long): SessionSet =

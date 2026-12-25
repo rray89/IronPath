@@ -130,6 +130,32 @@ class HomeScreenTest {
     }
 
     @Test
+    fun missedWorkoutWithNothingLeft_offersNextWeekInsteadOfUpNext() {
+        var calls = 0
+        setContent(
+            HomeUiState.ActivePlan(
+                plan = plan,
+                workouts = listOf(todayWorkout),
+                planned = 3,
+                completed = 2,
+                todayWorkout = null,
+                nextWorkout = null,
+                hasActiveSession = false,
+                canPlanNextWeek = true,
+            ),
+            onPlanNextWeek = { calls++ },
+        )
+
+        composeRule
+            .onNodeWithText("No workouts left in this plan. You completed 2 of 3.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("UP NEXT").assertDoesNotExist()
+        composeRule.onNodeWithText("PLAN NEXT WEEK").performClick()
+
+        composeRule.runOnIdle { assertEquals(1, calls) }
+    }
+
+    @Test
     fun completedWeek_showsPlanNextWeek_andInvokesCallback() {
         var calls = 0
         setContent(

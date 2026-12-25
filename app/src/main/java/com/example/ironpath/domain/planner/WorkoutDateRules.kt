@@ -10,6 +10,10 @@ fun List<PlannedWorkout>.findWorkoutScheduledToday(today: LocalDate): PlannedWor
 fun List<PlannedWorkout>.findNextUpcomingWorkout(today: LocalDate): PlannedWorkout? =
     scheduledUpcomingWorkoutsOnOrAfter(today).firstOrNull()?.workout
 
+/** True once every workout is completed, skipped or missed, so nothing is left to train. */
+fun List<PlannedWorkout>.canPlanNextWeek(today: LocalDate): Boolean =
+    isNotEmpty() && findNextUpcomingWorkout(today) == null
+
 private fun List<PlannedWorkout>.scheduledUpcomingWorkoutsOnOrAfter(
     today: LocalDate,
 ): List<ScheduledWorkout> =

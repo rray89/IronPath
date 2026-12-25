@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,6 +75,7 @@ fun ActiveScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val elapsed by viewModel.elapsedSeconds.collectAsStateWithLifecycle()
+    val setSaveState by viewModel.setSaveState.collectAsStateWithLifecycle()
     val startState by viewModel.startState.collectAsStateWithLifecycle()
 
     ActiveContent(
@@ -87,6 +89,7 @@ fun ActiveScreen(
         onAddSet = viewModel::addExtraSet,
         onFinishWorkout = { viewModel.finishWorkout(onWorkoutComplete) },
         modifier = modifier,
+        setSaveState = setSaveState,
     )
 }
 
@@ -99,15 +102,23 @@ internal fun ActiveContent(
     nowMillis: () -> Long,
     onNavigateToPlan: () -> Unit,
     onStartSession: (PlannedWorkout) -> Unit,
-    onUpdateSet: (SessionSet) -> Unit,
+    onUpdateSet: (setId: String, field: SetField, edit: (SessionSet) -> SessionSet) -> Unit,
     onAddSet: (String, Int) -> Unit,
     onFinishWorkout: () -> Unit,
     modifier: Modifier = Modifier,
     startState: WorkoutStartUiState = WorkoutStartUiState(),
+    setSaveState: SetSaveUiState = SetSaveUiState(),
 ) {
     Column(modifier.fillMaxSize()) {
         startState.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(24.dp))
+        }
+        if (uiState is ActiveUiState.InSession && setSaveState.hasUnsavedEdits) {
+            Text(
+                "A change was not saved. Check your sets, then tap Complete Workout again.",
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(24.dp),
+            )
         }
         if (startState.hasExistingSession) {
             Text(
@@ -140,6 +151,7 @@ internal fun ActiveContent(
                         exercises = uiState.exercises,
                         sets = uiState.sets,
                         elapsedSeconds = elapsedSeconds,
+                        setSaveState = setSaveState,
                         nowMillis = nowMillis,
                         onUpdateSet = onUpdateSet,
                         onAddSet = onAddSet,
@@ -280,12 +292,13 @@ private fun ActiveReadyState(
 
 @Composable
 private fun ActiveSessionState(
+    setSaveState: SetSaveUiState,
     session: ActiveSession,
     exercises: List<SessionExercise>,
     sets: List<SessionSet>,
     elapsedSeconds: Long,
     nowMillis: () -> Long,
-    onUpdateSet: (SessionSet) -> Unit,
+    onUpdateSet: (setId: String, field: SetField, edit: (SessionSet) -> SessionSet) -> Unit,
     onAddSet: (String, Int) -> Unit,
     onFinishWorkout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -326,6 +339,7 @@ private fun ActiveSessionState(
                 index = index + 1,
                 exercise = exercise,
                 sets = exerciseSets,
+                setSaveState = setSaveState,
                 onUpdateSet = onUpdateSet,
                 nowMillis = nowMillis,
                 onAddSet = { onAddSet(exercise.id, exerciseSets.size) },
@@ -349,10 +363,11 @@ private fun ActiveSessionState(
 
 @Composable
 private fun ExerciseSection(
+    setSaveState: SetSaveUiState,
     index: Int,
     exercise: SessionExercise,
     sets: List<SessionSet>,
-    onUpdateSet: (SessionSet) -> Unit,
+    onUpdateSet: (setId: String, field: SetField, edit: (SessionSet) -> SessionSet) -> Unit,
     nowMillis: () -> Long,
     onAddSet: () -> Unit,
     modifier: Modifier = Modifier,
@@ -410,13 +425,16 @@ private fun ExerciseSection(
 
         // Set rows
         sets.forEach { set ->
-            SetRow(
-                set = set,
-                exerciseName = exercise.name,
-                planInfo = "${exercise.plannedReps}reps@${exercise.plannedWeightKg.toInt()}kg",
-                onUpdateSet = onUpdateSet,
-                nowMillis = nowMillis,
-            )
+            key(set.id) {
+                SetRow(
+                    set = set,
+                    setSaveState = setSaveState,
+                    exerciseName = exercise.name,
+                    planInfo = "${exercise.plannedReps}reps@${exercise.plannedWeightKg.toInt()}kg",
+                    onUpdateSet = onUpdateSet,
+                    nowMillis = nowMillis,
+                )
+            }
             Spacer(Modifier.height(4.dp))
         }
 
@@ -449,10 +467,11 @@ private fun ExerciseSection(
 
 @Composable
 private fun SetRow(
+    setSaveState: SetSaveUiState,
     set: SessionSet,
     exerciseName: String,
     planInfo: String,
-    onUpdateSet: (SessionSet) -> Unit,
+    onUpdateSet: (setId: String, field: SetField, edit: (SessionSet) -> SessionSet) -> Unit,
     nowMillis: () -> Long,
     modifier: Modifier = Modifier,
 ) {
@@ -498,10 +517,14 @@ private fun SetRow(
                     if (it == it.toLong().toDouble()) it.toInt().toString() else it.toString()
                 } ?: "",
             onValueChange = { text ->
-                onUpdateSet(SessionSetInput.withWeight(set, text, nowMillis()))
+                val now = nowMillis()
+                onUpdateSet(set.id, SetField.Weight) { SessionSetInput.withWeight(it, text, now) }
             },
             accessibilityLabel = "Weight for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setWeight(set.id),
+            keyboardType = KeyboardType.Decimal,
+            parse = SessionSetInput::parseWeight,
+            failedSaves = setSaveState.failuresOf(set.id, SetField.Weight),
             modifier = Modifier.weight(1f),
         )
 
@@ -511,10 +534,14 @@ private fun SetRow(
         CompactNumberField(
             value = set.reps?.toString() ?: "",
             onValueChange = { text ->
-                onUpdateSet(SessionSetInput.withReps(set, text, nowMillis()))
+                val now = nowMillis()
+                onUpdateSet(set.id, SetField.Reps) { SessionSetInput.withReps(it, text, now) }
             },
             accessibilityLabel = "Repetitions for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setReps(set.id),
+            keyboardType = KeyboardType.Number,
+            parse = SessionSetInput::parseReps,
+            failedSaves = setSaveState.failuresOf(set.id, SetField.Reps),
             modifier = Modifier.weight(1f),
         )
 
@@ -537,29 +564,50 @@ private fun SetRow(
 
 @Composable
 private fun CompactNumberField(
+    parse: (String) -> Number?,
+    failedSaves: Int,
     value: String,
     onValueChange: (String) -> Unit,
     accessibilityLabel: String,
     fieldTestTag: String,
+    keyboardType: KeyboardType,
     modifier: Modifier = Modifier,
 ) {
     // Use TextFieldValue to preserve cursor position across recompositions
     var tfv by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
 
-    // Sync when external value changes (pre-fill or DB roundtrip)
-    if (tfv.text != value) {
+    var isFocused by remember { mutableStateOf(false) }
+    var hasTyped by remember { mutableStateOf(false) }
+
+    var seenFailedSaves by remember { mutableStateOf(failedSaves) }
+
+    // Only this field changes its value. After the first key the text stays as typed, because
+    // storage may answer late and a number cannot represent "62.". Only a failed save returns to
+    // what is stored.
+    val typedNumber = parse(tfv.text)
+    if (seenFailedSaves != failedSaves) {
+        seenFailedSaves = failedSaves
+        hasTyped = false
+    }
+    if (hasTyped) {
+        // Invalid text is stored as empty, so show that on leaving the field.
+        if (!isFocused && typedNumber == null && tfv.text.isNotEmpty()) tfv = TextFieldValue("")
+    } else if (tfv.text != value && (typedNumber == null || typedNumber != parse(value))) {
         tfv = TextFieldValue(value, TextRange(value.length))
     }
 
-    var isFocused by remember { mutableStateOf(false) }
     val borderColor =
         if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
 
     BasicTextField(
         value = tfv,
         onValueChange = { newTfv ->
+            val textChanged = newTfv.text != tfv.text
             tfv = newTfv
-            onValueChange(newTfv.text)
+            if (textChanged) {
+                hasTyped = true
+                onValueChange(newTfv.text)
+            }
         },
         modifier =
             modifier
@@ -576,7 +624,7 @@ private fun CompactNumberField(
                 color = MaterialTheme.colorScheme.onSurface,
             ),
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         decorationBox = { innerTextField ->
             Box(
@@ -609,7 +657,7 @@ private fun PreviewActiveNoPlan() {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = {},
+                onUpdateSet = { _, _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )
@@ -628,7 +676,7 @@ private fun PreviewActiveRestDay() {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = {},
+                onUpdateSet = { _, _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )
@@ -707,7 +755,7 @@ private fun PreviewActiveInSession() {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = {},
+                onUpdateSet = { _, _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )

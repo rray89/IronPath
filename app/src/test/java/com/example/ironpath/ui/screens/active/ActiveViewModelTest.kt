@@ -2,6 +2,7 @@ package com.example.ironpath.ui.screens.active
 
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
+import com.example.ironpath.data.local.StaleProfileGenerationException
 import com.example.ironpath.data.local.entity.ActiveSession
 import com.example.ironpath.data.local.entity.PlannedExercise
 import com.example.ironpath.data.local.entity.PlannedWorkout
@@ -301,18 +302,155 @@ class ActiveViewModelTest {
 
     @Test
     fun `updateSet delegates to sessionRepository`() = runTestCancelling {
-        val set =
-            SessionSet(
-                id = "set1",
-                sessionExerciseId = "sex1",
-                setNumber = 1,
-                reps = 10,
-                weightKg = 60.0,
+        val edit = { set: SessionSet -> set.copy(reps = 10) }
+
+        viewModel.updateSet("set1", SetField.Reps, edit)
+
+        coVerify(exactly = 1) { sessionRepository.updateSet("set1", null, edit) }
+    }
+
+    @Test
+    fun `set edits are written in order and finish waits for them`() = runTestCancelling {
+        val first = { set: SessionSet -> set.copy(weightKg = 62.0) }
+        val second = { set: SessionSet -> set.copy(weightKg = 62.5) }
+        val gate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        coEvery { sessionRepository.updateSet("set1", null, first) } coAnswers
+            {
+                gate.await()
+                calls += "first"
+            }
+        coEvery { sessionRepository.updateSet("set1", null, second) } coAnswers
+            {
+                calls += "second"
+            }
+        coEvery { sessionRepository.getActiveSession() } returns session
+        coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
+        coEvery { sessionRepository.completeSession(any(), any()) } coAnswers { calls += "finish" }
+
+        viewModel.updateSet("set1", SetField.Weight, first)
+        viewModel.updateSet("set1", SetField.Weight, second)
+        viewModel.finishWorkout {}
+        gate.complete(Unit)
+
+        assertEquals(listOf("first", "second", "finish"), calls)
+    }
+
+    @Test
+    fun `failed set edit is reported and stops the finish that followed it`() = runTestCancelling {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { sessionRepository.updateSet("set1", null, any()) } coAnswers
+            {
+                gate.await()
+                throw IllegalStateException("disk full")
+            }
+        coEvery { sessionRepository.getActiveSession() } returns session
+        coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
+        var finished = 0
+
+        viewModel.updateSet("set1", SetField.Weight) { it.copy(weightKg = 62.5) }
+        viewModel.finishWorkout { finished++ }
+        gate.complete(Unit)
+
+        assertEquals(1, viewModel.setSaveState.value.failureCount)
+        assertTrue(viewModel.setSaveState.value.hasUnsavedEdits)
+        coVerify(exactly = 0) { sessionRepository.completeSession(any(), any()) }
+        assertEquals(0, finished)
+
+        // The user has now seen the problem, so a corrected edit and a new finish go through.
+        coEvery { sessionRepository.updateSet("set1", null, any()) } returns Unit
+        viewModel.updateSet("set1", SetField.Weight) { it.copy(weightKg = 62.5) }
+        assertFalse(viewModel.setSaveState.value.hasUnsavedEdits)
+        viewModel.finishWorkout { finished++ }
+        assertEquals(1, finished)
+    }
+
+    @Test
+    fun `saving reps keeps the notice for a lost weight and the next finish waits`() =
+        runTestCancelling {
+            coEvery { sessionRepository.updateSet("set1", null, any()) } throws
+                IllegalStateException("disk full")
+            coEvery { sessionRepository.getActiveSession() } returns session
+            coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
+            viewModel.updateSet("set1", SetField.Weight) { it.copy(weightKg = 62.5) }
+            coEvery { sessionRepository.updateSet("set1", null, any()) } returns Unit
+            viewModel.updateSet("set1", SetField.Reps) { it.copy(reps = 5) }
+
+            assertEquals(
+                setOf("set1" to SetField.Weight),
+                viewModel.setSaveState.value.unsaved,
             )
+            viewModel.finishWorkout {}
+            coVerify(exactly = 0) { sessionRepository.completeSession(any(), any()) }
+        }
 
-        viewModel.updateSet(set)
+    @Test
+    fun `lost keystroke is not reported when a newer edit of the field saves`() =
+        runTestCancelling {
+            val gate = CompletableDeferred<Unit>()
+            val first = { set: SessionSet -> set.copy(weightKg = 6.0) }
+            val second = { set: SessionSet -> set.copy(weightKg = 62.0) }
+            coEvery { sessionRepository.updateSet("set1", null, first) } coAnswers
+                {
+                    gate.await()
+                    throw IllegalStateException("busy")
+                }
+            coEvery { sessionRepository.updateSet("set1", null, second) } returns Unit
 
-        coVerify(exactly = 1) { sessionRepository.updateSet(set) }
+            viewModel.updateSet("set1", SetField.Weight, first)
+            viewModel.updateSet("set1", SetField.Weight, second)
+            gate.complete(Unit)
+
+            assertEquals(SetSaveUiState(), viewModel.setSaveState.value)
+        }
+
+    @Test
+    fun `edit typed after finish does not hide an earlier failure from it`() = runTestCancelling {
+        val gate = CompletableDeferred<Unit>()
+        val first = { set: SessionSet -> set.copy(weightKg = 62.0) }
+        val second = { set: SessionSet -> set.copy(weightKg = 62.5) }
+        coEvery { sessionRepository.updateSet("set1", null, first) } coAnswers
+            {
+                gate.await()
+                throw IllegalStateException("busy")
+            }
+        coEvery { sessionRepository.updateSet("set1", null, second) } returns Unit
+        coEvery { sessionRepository.getActiveSession() } returns session
+        coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
+
+        viewModel.updateSet("set1", SetField.Weight, first)
+        viewModel.finishWorkout {}
+        viewModel.updateSet("set1", SetField.Weight, second)
+        gate.complete(Unit)
+
+        coVerify(exactly = 0) { sessionRepository.completeSession(any(), any()) }
+        coVerify(exactly = 1) { sessionRepository.updateSet("set1", null, second) }
+    }
+
+    @Test
+    fun `finishing clears a failure so the next workout starts clean`() = runTestCancelling {
+        coEvery { sessionRepository.updateSet("set1", null, any()) } throws
+            IllegalStateException("disk full")
+        coEvery { sessionRepository.getActiveSession() } returns session
+        coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
+        viewModel.updateSet("set1", SetField.Weight) { it.copy(weightKg = 62.5) }
+        assertTrue(viewModel.setSaveState.value.hasUnsavedEdits)
+
+        viewModel.finishWorkout {}
+        assertTrue(viewModel.setSaveState.value.hasUnsavedEdits)
+        viewModel.finishWorkout {}
+
+        assertFalse(viewModel.setSaveState.value.hasUnsavedEdits)
+    }
+
+    @Test
+    fun `set edit discarded by a profile reset is not reported as a failure`() = runTestCancelling {
+        coEvery { sessionRepository.updateSet("set1", null, any()) } throws
+            StaleProfileGenerationException()
+
+        viewModel.updateSet("set1", SetField.Weight) { it.copy(weightKg = 62.5) }
+
+        assertEquals(SetSaveUiState(), viewModel.setSaveState.value)
     }
 
     // -- addExtraSet --

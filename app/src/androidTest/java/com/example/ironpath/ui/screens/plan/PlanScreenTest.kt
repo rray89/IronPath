@@ -107,10 +107,31 @@ class PlanScreenTest {
                 listOf(mondayWorkout.copy(status = WorkoutStatus.Completed)),
                 null,
                 null,
-                false
+                false,
+                canPlanNextWeek = true
             ),
             onPlanNextWeek = { calls++ }
         )
+        composeRule.onNodeWithText("PLAN NEXT WEEK").performScrollTo().performClick()
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun missedWorkoutWithNothingLeft_offersNextWeekFromPlan() {
+        var calls = 0
+        setPlanContent(
+            PlanUiState.Accepted(
+                planned = 3,
+                completed = 2,
+                workouts = listOf(mondayWorkout),
+                todayWorkout = null,
+                nextWorkout = null,
+                hasActiveSession = false,
+                canPlanNextWeek = true,
+            ),
+            onPlanNextWeek = { calls++ },
+        )
+        composeRule.onNodeWithText("3 workouts planned · 2 completed").assertIsDisplayed()
         composeRule.onNodeWithText("PLAN NEXT WEEK").performScrollTo().performClick()
         assertEquals(1, calls)
     }
