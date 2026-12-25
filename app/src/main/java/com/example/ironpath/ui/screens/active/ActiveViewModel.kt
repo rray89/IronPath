@@ -173,13 +173,13 @@ constructor(
         }
     }
 
-    fun updateSet(set: SessionSet) {
+    fun updateSet(setId: String, edit: (SessionSet) -> SessionSet) {
         val expectedProfileGeneration = profileGenerationToken?.current()
         if (profileGenerationToken != null && expectedProfileGeneration == null) return
         viewModelScope.launch {
             try {
                 sessionWrites.withLock {
-                    sessionRepository.updateSet(set, expectedProfileGeneration)
+                    sessionRepository.updateSet(setId, expectedProfileGeneration, edit)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation

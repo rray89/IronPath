@@ -301,38 +301,34 @@ class ActiveViewModelTest {
 
     @Test
     fun `updateSet delegates to sessionRepository`() = runTestCancelling {
-        val set =
-            SessionSet(
-                id = "set1",
-                sessionExerciseId = "sex1",
-                setNumber = 1,
-                reps = 10,
-                weightKg = 60.0,
-            )
+        val edit = { set: SessionSet -> set.copy(reps = 10) }
 
-        viewModel.updateSet(set)
+        viewModel.updateSet("set1", edit)
 
-        coVerify(exactly = 1) { sessionRepository.updateSet(set) }
+        coVerify(exactly = 1) { sessionRepository.updateSet("set1", null, edit) }
     }
 
     @Test
     fun `set edits are written in order and finish waits for them`() = runTestCancelling {
-        val first = SessionSet("set1", "sex1", 1, reps = 5, weightKg = 62.0)
-        val second = first.copy(weightKg = 62.5)
+        val first = { set: SessionSet -> set.copy(weightKg = 62.0) }
+        val second = { set: SessionSet -> set.copy(weightKg = 62.5) }
         val gate = CompletableDeferred<Unit>()
         val calls = mutableListOf<String>()
-        coEvery { sessionRepository.updateSet(first) } coAnswers
+        coEvery { sessionRepository.updateSet("set1", null, first) } coAnswers
             {
                 gate.await()
                 calls += "first"
             }
-        coEvery { sessionRepository.updateSet(second) } coAnswers { calls += "second" }
+        coEvery { sessionRepository.updateSet("set1", null, second) } coAnswers
+            {
+                calls += "second"
+            }
         coEvery { sessionRepository.getActiveSession() } returns session
         coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
         coEvery { sessionRepository.completeSession(any(), any()) } coAnswers { calls += "finish" }
 
-        viewModel.updateSet(first)
-        viewModel.updateSet(second)
+        viewModel.updateSet("set1", first)
+        viewModel.updateSet("set1", second)
         viewModel.finishWorkout {}
         gate.complete(Unit)
 

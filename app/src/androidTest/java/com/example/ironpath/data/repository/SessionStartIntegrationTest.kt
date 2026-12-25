@@ -126,7 +126,8 @@ class SessionStartIntegrationTest {
             val sets = db.sessionDao().getSetsForExercises(exercises.map { it.id })
             assertEquals(3, sets.size)
             val logged = sets.first().copy(reps = 8, weightKg = 125.0)
-            repo.updateSet(logged)
+            repo.updateSet(logged.id) { it.copy(weightKg = 125.0) }
+            repo.updateSet(logged.id) { it.copy(reps = 8) }
             assertEquals(
                 StartWorkoutResult.ExistingSession(session.id),
                 repo.startPlannedWorkout("deleted-source")

@@ -99,7 +99,7 @@ internal fun ActiveContent(
     nowMillis: () -> Long,
     onNavigateToPlan: () -> Unit,
     onStartSession: (PlannedWorkout) -> Unit,
-    onUpdateSet: (SessionSet) -> Unit,
+    onUpdateSet: (setId: String, edit: (SessionSet) -> SessionSet) -> Unit,
     onAddSet: (String, Int) -> Unit,
     onFinishWorkout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -285,7 +285,7 @@ private fun ActiveSessionState(
     sets: List<SessionSet>,
     elapsedSeconds: Long,
     nowMillis: () -> Long,
-    onUpdateSet: (SessionSet) -> Unit,
+    onUpdateSet: (setId: String, edit: (SessionSet) -> SessionSet) -> Unit,
     onAddSet: (String, Int) -> Unit,
     onFinishWorkout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -352,7 +352,7 @@ private fun ExerciseSection(
     index: Int,
     exercise: SessionExercise,
     sets: List<SessionSet>,
-    onUpdateSet: (SessionSet) -> Unit,
+    onUpdateSet: (setId: String, edit: (SessionSet) -> SessionSet) -> Unit,
     nowMillis: () -> Long,
     onAddSet: () -> Unit,
     modifier: Modifier = Modifier,
@@ -452,21 +452,11 @@ private fun SetRow(
     set: SessionSet,
     exerciseName: String,
     planInfo: String,
-    onUpdateSet: (SessionSet) -> Unit,
+    onUpdateSet: (setId: String, edit: (SessionSet) -> SessionSet) -> Unit,
     nowMillis: () -> Long,
     modifier: Modifier = Modifier,
 ) {
-    // The latest edit stays the base for the next one until storage returns it. Otherwise typing
-    // reps right after a weight could write the old weight back.
-    var pendingEdit by remember(set.id) { mutableStateOf<SessionSet?>(null) }
-    if (pendingEdit == set) pendingEdit = null
-    val current = pendingEdit ?: set
-    val submitEdit = { edit: (SessionSet) -> SessionSet ->
-        val updated = edit(pendingEdit ?: set)
-        pendingEdit = updated
-        onUpdateSet(updated)
-    }
-    val isDone = current.reps != null && current.weightKg != null
+    val isDone = set.reps != null && set.weightKg != null
 
     Row(
         modifier =
@@ -504,11 +494,12 @@ private fun SetRow(
         // Weight input
         CompactNumberField(
             value =
-                current.weightKg?.let {
+                set.weightKg?.let {
                     if (it == it.toLong().toDouble()) it.toInt().toString() else it.toString()
                 } ?: "",
             onValueChange = { text ->
-                submitEdit { SessionSetInput.withWeight(it, text, nowMillis()) }
+                val now = nowMillis()
+                onUpdateSet(set.id) { SessionSetInput.withWeight(it, text, now) }
             },
             accessibilityLabel = "Weight for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setWeight(set.id),
@@ -520,9 +511,10 @@ private fun SetRow(
 
         // Reps input
         CompactNumberField(
-            value = current.reps?.toString() ?: "",
+            value = set.reps?.toString() ?: "",
             onValueChange = { text ->
-                submitEdit { SessionSetInput.withReps(it, text, nowMillis()) }
+                val now = nowMillis()
+                onUpdateSet(set.id) { SessionSetInput.withReps(it, text, now) }
             },
             accessibilityLabel = "Repetitions for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setReps(set.id),
@@ -547,6 +539,11 @@ private fun SetRow(
     }
 }
 
+private fun representsSameNumber(text: String, value: String): Boolean {
+    val number = text.replace(',', '.').toDoubleOrNull() ?: return false
+    return number == value.toDoubleOrNull()
+}
+
 @Composable
 private fun CompactNumberField(
     value: String,
@@ -560,10 +557,11 @@ private fun CompactNumberField(
     var tfv by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
 
     var isFocused by remember { mutableStateOf(false) }
+    var isEditing by remember { mutableStateOf(false) }
 
-    // While editing, the typed text wins, because a number cannot represent "62.". Otherwise show
-    // the set's value.
-    if (!isFocused && tfv.text != value) {
+    // While typing, the typed text wins: storage may answer late, and a number cannot represent
+    // "62.". Otherwise show what is stored, unless the text already means the same number.
+    if (!isEditing && tfv.text != value && !representsSameNumber(tfv.text, value)) {
         tfv = TextFieldValue(value, TextRange(value.length))
     }
 
@@ -573,8 +571,12 @@ private fun CompactNumberField(
     BasicTextField(
         value = tfv,
         onValueChange = { newTfv ->
+            val textChanged = newTfv.text != tfv.text
             tfv = newTfv
-            onValueChange(newTfv.text)
+            if (textChanged) {
+                isEditing = true
+                onValueChange(newTfv.text)
+            }
         },
         modifier =
             modifier
@@ -583,7 +585,10 @@ private fun CompactNumberField(
                     contentDescription = accessibilityLabel
                     this[SemanticsProperties.TestTag] = fieldTestTag
                 }
-                .onFocusChanged { isFocused = it.isFocused }
+                .onFocusChanged {
+                    isFocused = it.isFocused
+                    if (!it.isFocused) isEditing = false
+                }
                 .border(1.dp, borderColor, RoundedCornerShape(4.dp))
                 .padding(horizontal = 8.dp),
         textStyle =
@@ -624,7 +629,7 @@ private fun PreviewActiveNoPlan() {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = {},
+                onUpdateSet = { _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )
@@ -643,7 +648,7 @@ private fun PreviewActiveRestDay() {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = {},
+                onUpdateSet = { _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )
@@ -722,7 +727,7 @@ private fun PreviewActiveInSession() {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = {},
+                onUpdateSet = { _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )

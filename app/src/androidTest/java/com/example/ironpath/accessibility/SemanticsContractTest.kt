@@ -587,7 +587,7 @@ class SemanticsContractTest {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = {},
+                onUpdateSet = { _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )

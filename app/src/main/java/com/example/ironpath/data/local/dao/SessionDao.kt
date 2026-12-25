@@ -40,6 +40,8 @@ interface SessionDao {
 
     @Update suspend fun updateSet(set: SessionSet)
 
+    @Query("SELECT * FROM session_sets WHERE id = :id") suspend fun getSet(id: String): SessionSet?
+
     @Query("SELECT * FROM session_sets WHERE sessionExerciseId = :exerciseId ORDER BY setNumber")
     fun observeSetsForExercise(exerciseId: String): Flow<List<SessionSet>>
 
