@@ -56,6 +56,7 @@ constructor(
     private var finishInProgress = false
     /** Keeps set edits in typing order, and lets them land before the workout is finished. */
     private val sessionWrites = Mutex()
+    private val latestEdits = mutableMapOf<Pair<String, SetField>, Int>()
     private var checkedFailureCount = 0
     private val _setSaveState = MutableStateFlow(SetSaveUiState())
     val setSaveState = _setSaveState.asStateFlow()
@@ -182,11 +183,14 @@ constructor(
     fun updateSet(setId: String, field: SetField, edit: (SessionSet) -> SessionSet) {
         val expectedProfileGeneration = profileGenerationToken?.current()
         if (profileGenerationToken != null && expectedProfileGeneration == null) return
+        val key = setId to field
+        val editNumber = (latestEdits[key] ?: 0) + 1
+        latestEdits[key] = editNumber
         viewModelScope.launch {
             sessionWrites.withLock {
                 try {
                     sessionRepository.updateSet(setId, expectedProfileGeneration, edit)
-                    _setSaveState.update { it.copy(unsaved = it.unsaved - (setId to field)) }
+                    _setSaveState.update { it.copy(unsaved = it.unsaved - key) }
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: StaleProfileGenerationException) {
@@ -195,8 +199,9 @@ constructor(
                     // The workout is being removed with the account.
                 } catch (_: Exception) {
                     // Recorded under the lock, so a waiting finish sees it.
-                    _setSaveState.update {
-                        SetSaveUiState(it.failureCount + 1, it.unsaved + (setId to field))
+                    // A newer edit of the same field is already queued and replaces this one.
+                    if (latestEdits[key] == editNumber) {
+                        _setSaveState.update { it.withFailure(key) }
                     }
                 }
             }
@@ -278,14 +283,23 @@ constructor(
 }
 
 /**
- * [failureCount] changes on every failed set edit, so typed text can return to the stored value.
+ * [failures] counts lost edits per set field, so only that field returns to its stored value.
+ * [unsaved] lists the fields whose latest edit is still lost.
  */
 data class SetSaveUiState(
-    val failureCount: Int = 0,
+    val failures: Map<Pair<String, SetField>, Int> = emptyMap(),
     val unsaved: Set<Pair<String, SetField>> = emptySet(),
 ) {
+    val failureCount: Int
+        get() = failures.values.sum()
+
     val hasUnsavedEdits: Boolean
         get() = unsaved.isNotEmpty()
+
+    fun failuresOf(setId: String, field: SetField): Int = failures[setId to field] ?: 0
+
+    fun withFailure(key: Pair<String, SetField>) =
+        SetSaveUiState(failures + (key to (failures[key] ?: 0) + 1), unsaved + key)
 }
 
 enum class SetField {

@@ -151,7 +151,7 @@ internal fun ActiveContent(
                         exercises = uiState.exercises,
                         sets = uiState.sets,
                         elapsedSeconds = elapsedSeconds,
-                        failedSaves = setSaveState.failureCount,
+                        setSaveState = setSaveState,
                         nowMillis = nowMillis,
                         onUpdateSet = onUpdateSet,
                         onAddSet = onAddSet,
@@ -292,7 +292,7 @@ private fun ActiveReadyState(
 
 @Composable
 private fun ActiveSessionState(
-    failedSaves: Int,
+    setSaveState: SetSaveUiState,
     session: ActiveSession,
     exercises: List<SessionExercise>,
     sets: List<SessionSet>,
@@ -339,7 +339,7 @@ private fun ActiveSessionState(
                 index = index + 1,
                 exercise = exercise,
                 sets = exerciseSets,
-                failedSaves = failedSaves,
+                setSaveState = setSaveState,
                 onUpdateSet = onUpdateSet,
                 nowMillis = nowMillis,
                 onAddSet = { onAddSet(exercise.id, exerciseSets.size) },
@@ -363,7 +363,7 @@ private fun ActiveSessionState(
 
 @Composable
 private fun ExerciseSection(
-    failedSaves: Int,
+    setSaveState: SetSaveUiState,
     index: Int,
     exercise: SessionExercise,
     sets: List<SessionSet>,
@@ -428,7 +428,7 @@ private fun ExerciseSection(
             key(set.id) {
                 SetRow(
                     set = set,
-                    failedSaves = failedSaves,
+                    setSaveState = setSaveState,
                     exerciseName = exercise.name,
                     planInfo = "${exercise.plannedReps}reps@${exercise.plannedWeightKg.toInt()}kg",
                     onUpdateSet = onUpdateSet,
@@ -467,7 +467,7 @@ private fun ExerciseSection(
 
 @Composable
 private fun SetRow(
-    failedSaves: Int,
+    setSaveState: SetSaveUiState,
     set: SessionSet,
     exerciseName: String,
     planInfo: String,
@@ -524,7 +524,7 @@ private fun SetRow(
             fieldTestTag = TestTags.setWeight(set.id),
             keyboardType = KeyboardType.Decimal,
             parse = SessionSetInput::parseWeight,
-            failedSaves = failedSaves,
+            failedSaves = setSaveState.failuresOf(set.id, SetField.Weight),
             modifier = Modifier.weight(1f),
         )
 
@@ -541,7 +541,7 @@ private fun SetRow(
             fieldTestTag = TestTags.setReps(set.id),
             keyboardType = KeyboardType.Number,
             parse = SessionSetInput::parseReps,
-            failedSaves = failedSaves,
+            failedSaves = setSaveState.failuresOf(set.id, SetField.Reps),
             modifier = Modifier.weight(1f),
         )
 

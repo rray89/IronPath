@@ -385,6 +385,26 @@ class ActiveViewModelTest {
         }
 
     @Test
+    fun `lost keystroke is not reported when a newer edit of the field saves`() =
+        runTestCancelling {
+            val gate = CompletableDeferred<Unit>()
+            val first = { set: SessionSet -> set.copy(weightKg = 6.0) }
+            val second = { set: SessionSet -> set.copy(weightKg = 62.0) }
+            coEvery { sessionRepository.updateSet("set1", null, first) } coAnswers
+                {
+                    gate.await()
+                    throw IllegalStateException("busy")
+                }
+            coEvery { sessionRepository.updateSet("set1", null, second) } returns Unit
+
+            viewModel.updateSet("set1", SetField.Weight, first)
+            viewModel.updateSet("set1", SetField.Weight, second)
+            gate.complete(Unit)
+
+            assertEquals(SetSaveUiState(), viewModel.setSaveState.value)
+        }
+
+    @Test
     fun `finishing clears a failure so the next workout starts clean`() = runTestCancelling {
         coEvery { sessionRepository.updateSet("set1", null, any()) } throws
             IllegalStateException("disk full")

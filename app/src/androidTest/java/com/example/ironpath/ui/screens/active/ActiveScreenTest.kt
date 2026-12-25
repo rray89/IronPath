@@ -313,8 +313,14 @@ class ActiveScreenTest {
         weight.performTextReplacement("62.5")
         weight.assertTextEquals("62.5")
 
+        // A lost reps edit must not touch the weight being typed.
         composeRule.runOnIdle {
-            saveState.value = SetSaveUiState(1, setOf(stored.id to SetField.Weight))
+            saveState.value = saveState.value.withFailure(stored.id to SetField.Reps)
+        }
+        weight.assertTextEquals("62.5")
+
+        composeRule.runOnIdle {
+            saveState.value = saveState.value.withFailure(stored.id to SetField.Weight)
         }
 
         weight.assertTextEquals("60")
