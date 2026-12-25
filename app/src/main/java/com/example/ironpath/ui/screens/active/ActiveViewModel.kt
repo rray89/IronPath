@@ -2,6 +2,8 @@ package com.example.ironpath.ui.screens.active
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ironpath.data.local.AccountDeletionInProgressException
+import com.example.ironpath.data.local.StaleProfileGenerationException
 import com.example.ironpath.data.local.entity.ActiveSession
 import com.example.ironpath.data.local.entity.PlannedWorkout
 import com.example.ironpath.data.local.entity.SessionExercise
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -53,6 +56,8 @@ constructor(
     private var finishInProgress = false
     /** Keeps set edits in typing order, and lets them land before the workout is finished. */
     private val sessionWrites = Mutex()
+    private val _setSaveState = MutableStateFlow(SetSaveUiState())
+    val setSaveState = _setSaveState.asStateFlow()
     private val _startState = MutableStateFlow(WorkoutStartUiState())
     val startState = _startState.asStateFlow()
 
@@ -177,14 +182,20 @@ constructor(
         val expectedProfileGeneration = profileGenerationToken?.current()
         if (profileGenerationToken != null && expectedProfileGeneration == null) return
         viewModelScope.launch {
-            try {
-                sessionWrites.withLock {
+            sessionWrites.withLock {
+                try {
                     sessionRepository.updateSet(setId, expectedProfileGeneration, edit)
+                    _setSaveState.update { it.copy(hasUnresolvedFailure = false) }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: StaleProfileGenerationException) {
+                    // Stale workout edits are discarded after a profile reset.
+                } catch (_: AccountDeletionInProgressException) {
+                    // The workout is being removed with the account.
+                } catch (_: Exception) {
+                    // Recorded under the lock, so a waiting finish sees it.
+                    _setSaveState.update { SetSaveUiState(it.failureCount + 1, true) }
                 }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                // Stale workout edits are discarded after a profile reset.
             }
         }
     }
@@ -218,6 +229,7 @@ constructor(
         val expectedProfileGeneration = profileGenerationToken?.current()
         if (profileGenerationToken != null && expectedProfileGeneration == null) return
         finishInProgress = true
+        val failuresBeforeFinish = _setSaveState.value.failureCount
         viewModelScope.launch {
             try {
                 val session = sessionRepository.getActiveSession() ?: return@launch
@@ -238,9 +250,12 @@ constructor(
                     )
 
                 sessionWrites.withLock {
+                    // An edit made before this tap was lost; let the user correct it first.
+                    if (_setSaveState.value.failureCount != failuresBeforeFinish) return@launch
                     sessionRepository.completeSession(session.id, log, expectedProfileGeneration)
                 }
 
+                _setSaveState.update { it.copy(hasUnresolvedFailure = false) }
                 _elapsedSeconds.value = 0
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -253,6 +268,14 @@ constructor(
         }
     }
 }
+
+/**
+ * [failureCount] changes on every failed set edit, so typed text can return to the stored value.
+ */
+data class SetSaveUiState(
+    val failureCount: Int = 0,
+    val hasUnresolvedFailure: Boolean = false,
+)
 
 sealed interface ActiveUiState {
     data object Loading : ActiveUiState

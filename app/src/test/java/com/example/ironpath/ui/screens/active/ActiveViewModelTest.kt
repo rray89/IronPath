@@ -2,6 +2,7 @@ package com.example.ironpath.ui.screens.active
 
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
+import com.example.ironpath.data.local.StaleProfileGenerationException
 import com.example.ironpath.data.local.entity.ActiveSession
 import com.example.ironpath.data.local.entity.PlannedExercise
 import com.example.ironpath.data.local.entity.PlannedWorkout
@@ -333,6 +334,59 @@ class ActiveViewModelTest {
         gate.complete(Unit)
 
         assertEquals(listOf("first", "second", "finish"), calls)
+    }
+
+    @Test
+    fun `failed set edit is reported and stops the finish that followed it`() = runTestCancelling {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { sessionRepository.updateSet("set1", null, any()) } coAnswers
+            {
+                gate.await()
+                throw IllegalStateException("disk full")
+            }
+        coEvery { sessionRepository.getActiveSession() } returns session
+        coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
+        var finished = 0
+
+        viewModel.updateSet("set1") { it.copy(weightKg = 62.5) }
+        viewModel.finishWorkout { finished++ }
+        gate.complete(Unit)
+
+        assertEquals(1, viewModel.setSaveState.value.failureCount)
+        assertTrue(viewModel.setSaveState.value.hasUnresolvedFailure)
+        coVerify(exactly = 0) { sessionRepository.completeSession(any(), any()) }
+        assertEquals(0, finished)
+
+        // The user has now seen the problem, so a corrected edit and a new finish go through.
+        coEvery { sessionRepository.updateSet("set1", null, any()) } returns Unit
+        viewModel.updateSet("set1") { it.copy(weightKg = 62.5) }
+        assertFalse(viewModel.setSaveState.value.hasUnresolvedFailure)
+        viewModel.finishWorkout { finished++ }
+        assertEquals(1, finished)
+    }
+
+    @Test
+    fun `finishing clears a failure so the next workout starts clean`() = runTestCancelling {
+        coEvery { sessionRepository.updateSet("set1", null, any()) } throws
+            IllegalStateException("disk full")
+        coEvery { sessionRepository.getActiveSession() } returns session
+        coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
+        viewModel.updateSet("set1") { it.copy(weightKg = 62.5) }
+        assertTrue(viewModel.setSaveState.value.hasUnresolvedFailure)
+
+        viewModel.finishWorkout {}
+
+        assertFalse(viewModel.setSaveState.value.hasUnresolvedFailure)
+    }
+
+    @Test
+    fun `set edit discarded by a profile reset is not reported as a failure`() = runTestCancelling {
+        coEvery { sessionRepository.updateSet("set1", null, any()) } throws
+            StaleProfileGenerationException()
+
+        viewModel.updateSet("set1") { it.copy(weightKg = 62.5) }
+
+        assertEquals(SetSaveUiState(), viewModel.setSaveState.value)
     }
 
     // -- addExtraSet --

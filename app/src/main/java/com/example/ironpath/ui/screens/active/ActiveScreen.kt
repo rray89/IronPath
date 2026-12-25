@@ -74,6 +74,7 @@ fun ActiveScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val elapsed by viewModel.elapsedSeconds.collectAsStateWithLifecycle()
+    val setSaveState by viewModel.setSaveState.collectAsStateWithLifecycle()
     val startState by viewModel.startState.collectAsStateWithLifecycle()
 
     ActiveContent(
@@ -87,6 +88,7 @@ fun ActiveScreen(
         onAddSet = viewModel::addExtraSet,
         onFinishWorkout = { viewModel.finishWorkout(onWorkoutComplete) },
         modifier = modifier,
+        setSaveState = setSaveState,
     )
 }
 
@@ -104,10 +106,18 @@ internal fun ActiveContent(
     onFinishWorkout: () -> Unit,
     modifier: Modifier = Modifier,
     startState: WorkoutStartUiState = WorkoutStartUiState(),
+    setSaveState: SetSaveUiState = SetSaveUiState(),
 ) {
     Column(modifier.fillMaxSize()) {
         startState.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(24.dp))
+        }
+        if (uiState is ActiveUiState.InSession && setSaveState.hasUnresolvedFailure) {
+            Text(
+                "Your last change was not saved. Check the set and enter it again.",
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(24.dp),
+            )
         }
         if (startState.hasExistingSession) {
             Text(
@@ -140,6 +150,7 @@ internal fun ActiveContent(
                         exercises = uiState.exercises,
                         sets = uiState.sets,
                         elapsedSeconds = elapsedSeconds,
+                        failedSaves = setSaveState.failureCount,
                         nowMillis = nowMillis,
                         onUpdateSet = onUpdateSet,
                         onAddSet = onAddSet,
@@ -280,6 +291,7 @@ private fun ActiveReadyState(
 
 @Composable
 private fun ActiveSessionState(
+    failedSaves: Int,
     session: ActiveSession,
     exercises: List<SessionExercise>,
     sets: List<SessionSet>,
@@ -326,6 +338,7 @@ private fun ActiveSessionState(
                 index = index + 1,
                 exercise = exercise,
                 sets = exerciseSets,
+                failedSaves = failedSaves,
                 onUpdateSet = onUpdateSet,
                 nowMillis = nowMillis,
                 onAddSet = { onAddSet(exercise.id, exerciseSets.size) },
@@ -349,6 +362,7 @@ private fun ActiveSessionState(
 
 @Composable
 private fun ExerciseSection(
+    failedSaves: Int,
     index: Int,
     exercise: SessionExercise,
     sets: List<SessionSet>,
@@ -412,6 +426,7 @@ private fun ExerciseSection(
         sets.forEach { set ->
             SetRow(
                 set = set,
+                failedSaves = failedSaves,
                 exerciseName = exercise.name,
                 planInfo = "${exercise.plannedReps}reps@${exercise.plannedWeightKg.toInt()}kg",
                 onUpdateSet = onUpdateSet,
@@ -449,6 +464,7 @@ private fun ExerciseSection(
 
 @Composable
 private fun SetRow(
+    failedSaves: Int,
     set: SessionSet,
     exerciseName: String,
     planInfo: String,
@@ -504,6 +520,8 @@ private fun SetRow(
             accessibilityLabel = "Weight for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setWeight(set.id),
             keyboardType = KeyboardType.Decimal,
+            parse = SessionSetInput::parseWeight,
+            failedSaves = failedSaves,
             modifier = Modifier.weight(1f),
         )
 
@@ -519,6 +537,8 @@ private fun SetRow(
             accessibilityLabel = "Repetitions for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setReps(set.id),
             keyboardType = KeyboardType.Number,
+            parse = SessionSetInput::parseReps,
+            failedSaves = failedSaves,
             modifier = Modifier.weight(1f),
         )
 
@@ -539,13 +559,10 @@ private fun SetRow(
     }
 }
 
-private fun representsSameNumber(text: String, value: String): Boolean {
-    val number = text.replace(',', '.').toDoubleOrNull() ?: return false
-    return number == value.toDoubleOrNull()
-}
-
 @Composable
 private fun CompactNumberField(
+    parse: (String) -> Number?,
+    failedSaves: Int,
     value: String,
     onValueChange: (String) -> Unit,
     accessibilityLabel: String,
@@ -559,9 +576,20 @@ private fun CompactNumberField(
     var isFocused by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(false) }
 
-    // While typing, the typed text wins: storage may answer late, and a number cannot represent
-    // "62.". Otherwise show what is stored, unless the text already means the same number.
-    if (!isEditing && tfv.text != value && !representsSameNumber(tfv.text, value)) {
+    var seenFailedSaves by remember { mutableStateOf(failedSaves) }
+
+    // The typed text wins while the user types and until storage has caught up with it, because
+    // storage may answer late and a number cannot represent "62.". Text that is not a valid number
+    // is dropped on leaving the field, and a failed save returns to what is stored.
+    val typedNumber = parse(tfv.text)
+    val isStored = tfv.text == value || (typedNumber != null && typedNumber == parse(value))
+    if (seenFailedSaves != failedSaves) {
+        seenFailedSaves = failedSaves
+        isEditing = false
+    } else if (!isFocused && (isStored || typedNumber == null)) {
+        isEditing = false
+    }
+    if (!isEditing && !isStored) {
         tfv = TextFieldValue(value, TextRange(value.length))
     }
 
@@ -585,10 +613,7 @@ private fun CompactNumberField(
                     contentDescription = accessibilityLabel
                     this[SemanticsProperties.TestTag] = fieldTestTag
                 }
-                .onFocusChanged {
-                    isFocused = it.isFocused
-                    if (!it.isFocused) isEditing = false
-                }
+                .onFocusChanged { isFocused = it.isFocused }
                 .border(1.dp, borderColor, RoundedCornerShape(4.dp))
                 .padding(horizontal = 8.dp),
         textStyle =

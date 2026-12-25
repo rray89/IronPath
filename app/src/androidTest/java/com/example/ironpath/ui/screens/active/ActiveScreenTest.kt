@@ -253,6 +253,64 @@ class ActiveScreenTest {
     }
 
     @Test
+    fun decimalPointSurvivesLeavingTheFieldBeforeItIsStored() {
+        val initialSet = SessionSet("set-a", squat.id, 1, weightKg = 60.0)
+        val state =
+            mutableStateOf<ActiveUiState>(
+                ActiveUiState.InSession(session, listOf(squat), listOf(initialSet))
+            )
+        val stored = mutableListOf(initialSet)
+        setStatefulContent(state, nowMillis = { 1L }) { _, edit -> stored += edit(stored.last()) }
+        val weight = composeRule.onNodeWithTag(TestTags.setWeight(initialSet.id))
+
+        weight.performTextReplacement("6")
+        weight.performTextReplacement("62.")
+        composeRule.onNodeWithTag(TestTags.setReps(initialSet.id)).performClick()
+        stored.drop(1).forEach { set ->
+            composeRule.runOnIdle {
+                state.value = ActiveUiState.InSession(session, listOf(squat), listOf(set))
+            }
+            weight.assertTextEquals("62.")
+        }
+        weight.performTextInput("5")
+
+        composeRule.runOnIdle { assertEquals(62.5, stored.last().weightKg ?: 0.0, 0.0) }
+    }
+
+    @Test
+    fun failedSave_restoresTheStoredWeightAndExplains() {
+        val stored = SessionSet("set-a", squat.id, 1, reps = 5, weightKg = 60.0)
+        val saveState = mutableStateOf(SetSaveUiState())
+        composeRule.setContent {
+            IronPathTheme {
+                Surface {
+                    ActiveContent(
+                        uiState = ActiveUiState.InSession(session, listOf(squat), listOf(stored)),
+                        elapsedSeconds = 65,
+                        nowMillis = { 1L },
+                        onNavigateToPlan = {},
+                        onStartSession = {},
+                        onUpdateSet = { _, _ -> },
+                        onAddSet = { _, _ -> },
+                        onFinishWorkout = {},
+                        setSaveState = saveState.value,
+                    )
+                }
+            }
+        }
+        val weight = composeRule.onNodeWithTag(TestTags.setWeight(stored.id))
+        weight.performTextReplacement("62.5")
+        weight.assertTextEquals("62.5")
+
+        composeRule.runOnIdle { saveState.value = SetSaveUiState(1, hasUnresolvedFailure = true) }
+
+        weight.assertTextEquals("60")
+        composeRule
+            .onNodeWithText("Your last change was not saved. Check the set and enter it again.")
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun invalidWeight_isNotStoredAndClearsWhenLeavingTheField() {
         val initialSet = SessionSet("set-a", squat.id, 1, reps = 5, weightKg = 60.0)
         val state =
