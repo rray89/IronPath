@@ -56,6 +56,7 @@ constructor(
     private var finishInProgress = false
     /** Keeps set edits in typing order, and lets them land before the workout is finished. */
     private val sessionWrites = Mutex()
+    private var checkedFailureCount = 0
     private val _setSaveState = MutableStateFlow(SetSaveUiState())
     val setSaveState = _setSaveState.asStateFlow()
     private val _startState = MutableStateFlow(WorkoutStartUiState())
@@ -178,14 +179,14 @@ constructor(
         }
     }
 
-    fun updateSet(setId: String, edit: (SessionSet) -> SessionSet) {
+    fun updateSet(setId: String, field: SetField, edit: (SessionSet) -> SessionSet) {
         val expectedProfileGeneration = profileGenerationToken?.current()
         if (profileGenerationToken != null && expectedProfileGeneration == null) return
         viewModelScope.launch {
             sessionWrites.withLock {
                 try {
                     sessionRepository.updateSet(setId, expectedProfileGeneration, edit)
-                    _setSaveState.update { it.copy(hasUnresolvedFailure = false) }
+                    _setSaveState.update { it.copy(unsaved = it.unsaved - (setId to field)) }
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: StaleProfileGenerationException) {
@@ -194,7 +195,9 @@ constructor(
                     // The workout is being removed with the account.
                 } catch (_: Exception) {
                     // Recorded under the lock, so a waiting finish sees it.
-                    _setSaveState.update { SetSaveUiState(it.failureCount + 1, true) }
+                    _setSaveState.update {
+                        SetSaveUiState(it.failureCount + 1, it.unsaved + (setId to field))
+                    }
                 }
             }
         }
@@ -229,7 +232,6 @@ constructor(
         val expectedProfileGeneration = profileGenerationToken?.current()
         if (profileGenerationToken != null && expectedProfileGeneration == null) return
         finishInProgress = true
-        val failuresBeforeFinish = _setSaveState.value.failureCount
         viewModelScope.launch {
             try {
                 val session = sessionRepository.getActiveSession() ?: return@launch
@@ -250,12 +252,18 @@ constructor(
                     )
 
                 sessionWrites.withLock {
-                    // An edit made before this tap was lost; let the user correct it first.
-                    if (_setSaveState.value.failureCount != failuresBeforeFinish) return@launch
+                    // After a lost edit, the first tap only points the user to the notice.
+                    val saveState = _setSaveState.value
+                    if (
+                        saveState.hasUnsavedEdits && saveState.failureCount != checkedFailureCount
+                    ) {
+                        checkedFailureCount = saveState.failureCount
+                        return@launch
+                    }
                     sessionRepository.completeSession(session.id, log, expectedProfileGeneration)
                 }
 
-                _setSaveState.update { it.copy(hasUnresolvedFailure = false) }
+                _setSaveState.update { it.copy(unsaved = emptySet()) }
                 _elapsedSeconds.value = 0
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -274,8 +282,16 @@ constructor(
  */
 data class SetSaveUiState(
     val failureCount: Int = 0,
-    val hasUnresolvedFailure: Boolean = false,
-)
+    val unsaved: Set<Pair<String, SetField>> = emptySet(),
+) {
+    val hasUnsavedEdits: Boolean
+        get() = unsaved.isNotEmpty()
+}
+
+enum class SetField {
+    Weight,
+    Reps,
+}
 
 sealed interface ActiveUiState {
     data object Loading : ActiveUiState

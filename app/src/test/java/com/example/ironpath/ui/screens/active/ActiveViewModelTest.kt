@@ -304,7 +304,7 @@ class ActiveViewModelTest {
     fun `updateSet delegates to sessionRepository`() = runTestCancelling {
         val edit = { set: SessionSet -> set.copy(reps = 10) }
 
-        viewModel.updateSet("set1", edit)
+        viewModel.updateSet("set1", SetField.Reps, edit)
 
         coVerify(exactly = 1) { sessionRepository.updateSet("set1", null, edit) }
     }
@@ -328,8 +328,8 @@ class ActiveViewModelTest {
         coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
         coEvery { sessionRepository.completeSession(any(), any()) } coAnswers { calls += "finish" }
 
-        viewModel.updateSet("set1", first)
-        viewModel.updateSet("set1", second)
+        viewModel.updateSet("set1", SetField.Weight, first)
+        viewModel.updateSet("set1", SetField.Weight, second)
         viewModel.finishWorkout {}
         gate.complete(Unit)
 
@@ -348,22 +348,41 @@ class ActiveViewModelTest {
         coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
         var finished = 0
 
-        viewModel.updateSet("set1") { it.copy(weightKg = 62.5) }
+        viewModel.updateSet("set1", SetField.Weight) { it.copy(weightKg = 62.5) }
         viewModel.finishWorkout { finished++ }
         gate.complete(Unit)
 
         assertEquals(1, viewModel.setSaveState.value.failureCount)
-        assertTrue(viewModel.setSaveState.value.hasUnresolvedFailure)
+        assertTrue(viewModel.setSaveState.value.hasUnsavedEdits)
         coVerify(exactly = 0) { sessionRepository.completeSession(any(), any()) }
         assertEquals(0, finished)
 
         // The user has now seen the problem, so a corrected edit and a new finish go through.
         coEvery { sessionRepository.updateSet("set1", null, any()) } returns Unit
-        viewModel.updateSet("set1") { it.copy(weightKg = 62.5) }
-        assertFalse(viewModel.setSaveState.value.hasUnresolvedFailure)
+        viewModel.updateSet("set1", SetField.Weight) { it.copy(weightKg = 62.5) }
+        assertFalse(viewModel.setSaveState.value.hasUnsavedEdits)
         viewModel.finishWorkout { finished++ }
         assertEquals(1, finished)
     }
+
+    @Test
+    fun `saving reps keeps the notice for a lost weight and the next finish waits`() =
+        runTestCancelling {
+            coEvery { sessionRepository.updateSet("set1", null, any()) } throws
+                IllegalStateException("disk full")
+            coEvery { sessionRepository.getActiveSession() } returns session
+            coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
+            viewModel.updateSet("set1", SetField.Weight) { it.copy(weightKg = 62.5) }
+            coEvery { sessionRepository.updateSet("set1", null, any()) } returns Unit
+            viewModel.updateSet("set1", SetField.Reps) { it.copy(reps = 5) }
+
+            assertEquals(
+                setOf("set1" to SetField.Weight),
+                viewModel.setSaveState.value.unsaved,
+            )
+            viewModel.finishWorkout {}
+            coVerify(exactly = 0) { sessionRepository.completeSession(any(), any()) }
+        }
 
     @Test
     fun `finishing clears a failure so the next workout starts clean`() = runTestCancelling {
@@ -371,12 +390,14 @@ class ActiveViewModelTest {
             IllegalStateException("disk full")
         coEvery { sessionRepository.getActiveSession() } returns session
         coEvery { sessionRepository.getExercisesForSession(any()) } returns emptyList()
-        viewModel.updateSet("set1") { it.copy(weightKg = 62.5) }
-        assertTrue(viewModel.setSaveState.value.hasUnresolvedFailure)
+        viewModel.updateSet("set1", SetField.Weight) { it.copy(weightKg = 62.5) }
+        assertTrue(viewModel.setSaveState.value.hasUnsavedEdits)
 
         viewModel.finishWorkout {}
+        assertTrue(viewModel.setSaveState.value.hasUnsavedEdits)
+        viewModel.finishWorkout {}
 
-        assertFalse(viewModel.setSaveState.value.hasUnresolvedFailure)
+        assertFalse(viewModel.setSaveState.value.hasUnsavedEdits)
     }
 
     @Test
@@ -384,7 +405,7 @@ class ActiveViewModelTest {
         coEvery { sessionRepository.updateSet("set1", null, any()) } throws
             StaleProfileGenerationException()
 
-        viewModel.updateSet("set1") { it.copy(weightKg = 62.5) }
+        viewModel.updateSet("set1", SetField.Weight) { it.copy(weightKg = 62.5) }
 
         assertEquals(SetSaveUiState(), viewModel.setSaveState.value)
     }

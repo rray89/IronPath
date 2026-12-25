@@ -470,7 +470,7 @@ class AdaptiveLayoutTest {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = { _, _ -> },
+                onUpdateSet = { _, _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )
@@ -750,7 +750,7 @@ class AdaptiveLayoutTest {
             nowMillis = { 1L },
             onNavigateToPlan = {},
             onStartSession = {},
-            onUpdateSet = { _, _ -> },
+            onUpdateSet = { _, _, _ -> },
             onAddSet = { _, _ -> },
             onFinishWorkout = {},
         )

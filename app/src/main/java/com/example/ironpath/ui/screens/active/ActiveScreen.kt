@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -101,7 +102,7 @@ internal fun ActiveContent(
     nowMillis: () -> Long,
     onNavigateToPlan: () -> Unit,
     onStartSession: (PlannedWorkout) -> Unit,
-    onUpdateSet: (setId: String, edit: (SessionSet) -> SessionSet) -> Unit,
+    onUpdateSet: (setId: String, field: SetField, edit: (SessionSet) -> SessionSet) -> Unit,
     onAddSet: (String, Int) -> Unit,
     onFinishWorkout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -112,9 +113,9 @@ internal fun ActiveContent(
         startState.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(24.dp))
         }
-        if (uiState is ActiveUiState.InSession && setSaveState.hasUnresolvedFailure) {
+        if (uiState is ActiveUiState.InSession && setSaveState.hasUnsavedEdits) {
             Text(
-                "Your last change was not saved. Check the set and enter it again.",
+                "A change was not saved. Check your sets, then tap Complete Workout again.",
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(24.dp),
             )
@@ -297,7 +298,7 @@ private fun ActiveSessionState(
     sets: List<SessionSet>,
     elapsedSeconds: Long,
     nowMillis: () -> Long,
-    onUpdateSet: (setId: String, edit: (SessionSet) -> SessionSet) -> Unit,
+    onUpdateSet: (setId: String, field: SetField, edit: (SessionSet) -> SessionSet) -> Unit,
     onAddSet: (String, Int) -> Unit,
     onFinishWorkout: () -> Unit,
     modifier: Modifier = Modifier,
@@ -366,7 +367,7 @@ private fun ExerciseSection(
     index: Int,
     exercise: SessionExercise,
     sets: List<SessionSet>,
-    onUpdateSet: (setId: String, edit: (SessionSet) -> SessionSet) -> Unit,
+    onUpdateSet: (setId: String, field: SetField, edit: (SessionSet) -> SessionSet) -> Unit,
     nowMillis: () -> Long,
     onAddSet: () -> Unit,
     modifier: Modifier = Modifier,
@@ -424,14 +425,16 @@ private fun ExerciseSection(
 
         // Set rows
         sets.forEach { set ->
-            SetRow(
-                set = set,
-                failedSaves = failedSaves,
-                exerciseName = exercise.name,
-                planInfo = "${exercise.plannedReps}reps@${exercise.plannedWeightKg.toInt()}kg",
-                onUpdateSet = onUpdateSet,
-                nowMillis = nowMillis,
-            )
+            key(set.id) {
+                SetRow(
+                    set = set,
+                    failedSaves = failedSaves,
+                    exerciseName = exercise.name,
+                    planInfo = "${exercise.plannedReps}reps@${exercise.plannedWeightKg.toInt()}kg",
+                    onUpdateSet = onUpdateSet,
+                    nowMillis = nowMillis,
+                )
+            }
             Spacer(Modifier.height(4.dp))
         }
 
@@ -468,7 +471,7 @@ private fun SetRow(
     set: SessionSet,
     exerciseName: String,
     planInfo: String,
-    onUpdateSet: (setId: String, edit: (SessionSet) -> SessionSet) -> Unit,
+    onUpdateSet: (setId: String, field: SetField, edit: (SessionSet) -> SessionSet) -> Unit,
     nowMillis: () -> Long,
     modifier: Modifier = Modifier,
 ) {
@@ -515,7 +518,7 @@ private fun SetRow(
                 } ?: "",
             onValueChange = { text ->
                 val now = nowMillis()
-                onUpdateSet(set.id) { SessionSetInput.withWeight(it, text, now) }
+                onUpdateSet(set.id, SetField.Weight) { SessionSetInput.withWeight(it, text, now) }
             },
             accessibilityLabel = "Weight for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setWeight(set.id),
@@ -532,7 +535,7 @@ private fun SetRow(
             value = set.reps?.toString() ?: "",
             onValueChange = { text ->
                 val now = nowMillis()
-                onUpdateSet(set.id) { SessionSetInput.withReps(it, text, now) }
+                onUpdateSet(set.id, SetField.Reps) { SessionSetInput.withReps(it, text, now) }
             },
             accessibilityLabel = "Repetitions for $exerciseName set ${set.setNumber}",
             fieldTestTag = TestTags.setReps(set.id),
@@ -578,15 +581,13 @@ private fun CompactNumberField(
 
     var seenFailedSaves by remember { mutableStateOf(failedSaves) }
 
-    // The typed text wins while the user types and until storage has caught up with it, because
-    // storage may answer late and a number cannot represent "62.". Text that is not a valid number
-    // is dropped on leaving the field, and a failed save returns to what is stored.
+    // Only this field changes its value, so valid typed text stays: storage may answer late, and a
+    // number cannot represent "62.". Text that is not a valid number is dropped on leaving the
+    // field, and a failed save returns to what is stored.
     val typedNumber = parse(tfv.text)
     val isStored = tfv.text == value || (typedNumber != null && typedNumber == parse(value))
-    if (seenFailedSaves != failedSaves) {
+    if (seenFailedSaves != failedSaves || (!isFocused && typedNumber == null)) {
         seenFailedSaves = failedSaves
-        isEditing = false
-    } else if (!isFocused && (isStored || typedNumber == null)) {
         isEditing = false
     }
     if (!isEditing && !isStored) {
@@ -654,7 +655,7 @@ private fun PreviewActiveNoPlan() {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = { _, _ -> },
+                onUpdateSet = { _, _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )
@@ -673,7 +674,7 @@ private fun PreviewActiveRestDay() {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = { _, _ -> },
+                onUpdateSet = { _, _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )
@@ -752,7 +753,7 @@ private fun PreviewActiveInSession() {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = { _, _ -> },
+                onUpdateSet = { _, _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )
