@@ -37,8 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ironpath.data.local.entity.PlannedWorkout
-import com.example.ironpath.data.local.entity.WeeklyPlan
 import com.example.ironpath.data.local.entity.WorkoutStatus
+import com.example.ironpath.domain.planner.PlanWeek
 import com.example.ironpath.ui.components.GreenGradientButton
 import com.example.ironpath.ui.testing.TestTags
 import com.example.ironpath.ui.theme.IronPathTheme
@@ -202,7 +202,7 @@ private fun HomeActivePlanState(
     ) {
         Spacer(Modifier.height(16.dp))
 
-        // This Week summary card
+        // Plan summary card
         Box(
             modifier =
                 Modifier.fillMaxWidth()
@@ -211,7 +211,7 @@ private fun HomeActivePlanState(
         ) {
             Column {
                 Text(
-                    text = "THIS WEEK",
+                    text = state.week.title(),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -288,8 +288,7 @@ private fun HomeActivePlanState(
         Spacer(Modifier.height(32.dp))
 
         // Up Next section
-        val upcomingWorkouts = state.workouts.filter { it.status.name == "Upcoming" }
-        if (upcomingWorkouts.isNotEmpty() && !state.canPlanNextWeek) {
+        if (state.upcomingWorkouts.isNotEmpty()) {
             Text(
                 text = "UP NEXT",
                 style = MaterialTheme.typography.labelLarge,
@@ -297,7 +296,7 @@ private fun HomeActivePlanState(
             )
             Spacer(Modifier.height(16.dp))
 
-            upcomingWorkouts.forEach { workout ->
+            state.upcomingWorkouts.forEach { workout ->
                 WorkoutCard(workout = workout, onClick = { onOpenWorkoutPreview(workout.id) })
                 Spacer(Modifier.height(12.dp))
             }
@@ -345,6 +344,14 @@ private fun HomeWeekCompleteState(
 }
 
 // -- Shared sub-components --
+
+private fun PlanWeek.title(): String =
+    when (this) {
+        PlanWeek.Past -> "PAST WEEK"
+        PlanWeek.Current -> "THIS WEEK"
+        PlanWeek.Next -> "NEXT WEEK"
+        PlanWeek.Later -> "UPCOMING WEEK"
+    }
 
 @Composable
 private fun StatItem(
@@ -429,14 +436,6 @@ private fun WorkoutCard(
 
 // -- Previews --
 
-private val PreviewPlan =
-    WeeklyPlan(
-        id = "preview-plan",
-        startDate = "2026-03-30",
-        endDate = "2026-04-05",
-        createdAt = 1L,
-    )
-
 private val PreviewWorkouts =
     listOf(
         PlannedWorkout(
@@ -488,8 +487,8 @@ private fun PreviewHomeActivePlanTodayWorkout() {
             HomeContent(
                 uiState =
                     HomeUiState.ActivePlan(
-                        plan = PreviewPlan,
-                        workouts = PreviewWorkouts,
+                        week = PlanWeek.Current,
+                        upcomingWorkouts = PreviewWorkouts.drop(1),
                         planned = 3,
                         completed = 1,
                         todayWorkout = PreviewWorkouts[1],
@@ -512,8 +511,8 @@ private fun PreviewHomeActivePlanNextWorkout() {
             HomeContent(
                 uiState =
                     HomeUiState.ActivePlan(
-                        plan = PreviewPlan,
-                        workouts = PreviewWorkouts,
+                        week = PlanWeek.Current,
+                        upcomingWorkouts = PreviewWorkouts.drop(1),
                         planned = 3,
                         completed = 1,
                         todayWorkout = null,

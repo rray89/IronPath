@@ -7,6 +7,8 @@ import com.example.ironpath.data.local.entity.WeeklyPlan
 import com.example.ironpath.data.local.entity.WorkoutStatus
 import com.example.ironpath.data.repository.PlanRepository
 import com.example.ironpath.data.repository.SessionRepository
+import com.example.ironpath.domain.planner.PlanWeek
+import com.example.ironpath.domain.planner.nextPlanningWeekStart
 import com.example.ironpath.testutil.FakeTimeProvider
 import com.example.ironpath.util.MainDispatcherRule
 import io.mockk.every
@@ -169,6 +171,39 @@ class HomeViewModelTest {
                 listOf(missed, done, makeWorkout("due", 3, scheduledDate = today.toString()))
             while (state.planned != 3) state = awaitState(HomeUiState.ActivePlan::class.java)
             assertFalse(state.canPlanNextWeek)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `uiState lists only workouts that are still ahead`() = runTest {
+        val today = timeProvider.today()
+        val missed = makeWorkout("missed", 1, scheduledDate = today.minusDays(1).toString())
+        val due = makeWorkout("due", 4, scheduledDate = today.toString())
+        val later = makeWorkout("later", 5, scheduledDate = today.plusDays(1).toString())
+        viewModel.uiState.test {
+            planFlow.value = activePlan
+            workoutsFlow.value = listOf(later, missed, due)
+            var state = awaitState(HomeUiState.ActivePlan::class.java)
+            while (state.planned != 3) state = awaitState(HomeUiState.ActivePlan::class.java)
+            assertEquals(listOf(due, later), state.upcomingWorkouts)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `uiState names the week the plan covers`() = runTest {
+        val nextMonday = nextPlanningWeekStart(timeProvider.today())
+        viewModel.uiState.test {
+            planFlow.value =
+                activePlan.copy(
+                    startDate = nextMonday.toString(),
+                    endDate = nextMonday.plusDays(6).toString(),
+                )
+            assertEquals(PlanWeek.Next, awaitState(HomeUiState.ActivePlan::class.java).week)
+
+            planFlow.value = activePlan
+            assertEquals(PlanWeek.Past, awaitState(HomeUiState.ActivePlan::class.java).week)
             cancelAndIgnoreRemainingEvents()
         }
     }

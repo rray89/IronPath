@@ -152,6 +152,9 @@ class WorkoutCompletionJourneyTest {
 
         timeProvider.setInstant(SESSION_COMPLETED_AT)
         composeRule.onNodeWithText("COMPLETE WORKOUT").performScrollTo().performClick()
+        waitForText("1 of 2 sets logged. You can't add more sets after completing it.")
+        assertNotNull(runBlocking { database.sessionDao().getActiveSession() })
+        composeRule.onNodeWithTag(TestTags.ACTIVE_COMPLETE_CONFIRM).performClick()
         waitForText("2 WORKOUTS PLANNED  •  1 COMPLETED")
         waitForDatabase { database.sessionDao().getActiveSession() == null }
         composeRule.onNodeWithText("RETURN TO ACTIVE SESSION").assertDoesNotExist()

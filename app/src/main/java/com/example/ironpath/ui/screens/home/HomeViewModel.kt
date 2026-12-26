@@ -3,12 +3,14 @@ package com.example.ironpath.ui.screens.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ironpath.data.local.entity.PlannedWorkout
-import com.example.ironpath.data.local.entity.WeeklyPlan
 import com.example.ironpath.data.repository.PlanRepository
 import com.example.ironpath.data.repository.SessionRepository
+import com.example.ironpath.domain.planner.PlanWeek
 import com.example.ironpath.domain.planner.canPlanNextWeek
 import com.example.ironpath.domain.planner.findNextUpcomingWorkout
 import com.example.ironpath.domain.planner.findWorkoutScheduledToday
+import com.example.ironpath.domain.planner.upcomingWorkouts
+import com.example.ironpath.domain.planner.weekRelativeTo
 import com.example.ironpath.domain.time.TimeProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -59,8 +61,8 @@ constructor(
                             HomeUiState.WeekComplete(planned = planned, completed = completed)
                         } else {
                             HomeUiState.ActivePlan(
-                                plan = plan,
-                                workouts = workouts,
+                                week = plan.weekRelativeTo(today),
+                                upcomingWorkouts = workouts.upcomingWorkouts(today),
                                 planned = planned,
                                 completed = completed,
                                 todayWorkout = todayWorkout,
@@ -82,8 +84,9 @@ sealed interface HomeUiState {
     data object NoPlan : HomeUiState
 
     data class ActivePlan(
-        val plan: WeeklyPlan,
-        val workouts: List<PlannedWorkout>,
+        val week: PlanWeek,
+        /** Workouts due today or later. Missed ones stay visible in Plan only. */
+        val upcomingWorkouts: List<PlannedWorkout>,
         val planned: Int,
         val completed: Int,
         val todayWorkout: PlannedWorkout?,
