@@ -35,9 +35,9 @@ another physical device.
    names unclaimed local data, then verify deletion clears it and returns Home. A profile
    owned by a different account must not offer this action.
 
-## BOSS manual acceptance — 2026-09-29
+## Maintainer manual acceptance — 2026-09-29
 
-BOSS confirmed, “都测过了，没有问题,” after completing the six-step account-deletion
+The maintainer confirmed, “都测过了，没有问题,” after completing the six-step account-deletion
 walkthrough. The accepted candidate was commit
 `4f3e66f8469a865ee51f73dd14afa76f939d77f9`, with debug APK SHA-256
 `b4ff206c2bda03544f5e197b640fe664179d3f4b5085de9b78ca2f13af716114`. The parent chat

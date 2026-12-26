@@ -105,7 +105,7 @@ No Cloud Functions, Storage or paid service is required. Public CI remains emula
 
 ## November 18 transport incident and downstream boundary
 
-BOSS's supplied live evidence under the same Seeker sign-in session/project: an ordinary owner
+The maintainer's supplied live evidence under the same Seeker sign-in session/project: an ordinary owner
 metadata GET was allowed, then explicit REST BeginTransaction returned HTTP 403 during Refresh,
 before upload. This does not establish that every transaction fails or that the UID is empty.
 The isolated regression failed on the old transport for that endpoint denial before this repair.
@@ -122,7 +122,7 @@ Their code and PRs are not changed here; their live acceptance is not implied by
 
 This repair uses no device operations or live Firebase requests. Automated checks and public CI use
 no private configuration. A configured candidate still requires the owner's controlled private build. Do not
-merge until BOSS accepts the configured candidate on the review device:
+merge until the maintainer accepts the configured candidate on the review device:
 
 On an account without a COMPLETE backup, successful Refresh and preview exercise only the first
 strong batchGet. Step 3 (confirmed upload, then restart/Refresh) is the first live proof of the

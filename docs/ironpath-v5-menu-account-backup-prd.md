@@ -2,7 +2,7 @@
 
 Date: 2026-07-26
 Last updated: 2026-12-19
-Status: Feat11.3 Experience Direction merged in PR #53; feat11.3.1 First Usable Slice accepted by BOSS on September 18, 2026 (RRA-59, PR #55); feat11.3.3 functional First Usable Slice accepted by BOSS on September 24, 2026 (RRA-63); feat11.4.1 account choices and explicit sign-out accepted by BOSS on September 29, 2026 (RRA-64, PR #59)
+Status: Feat11.3 Experience Direction merged in PR #53; feat11.3.1 First Usable Slice accepted by the maintainer on September 18, 2026 (RRA-59, PR #55); feat11.3.3 functional First Usable Slice accepted by the maintainer on September 24, 2026 (RRA-63); feat11.4.1 account choices and explicit sign-out accepted by the maintainer on September 29, 2026 (RRA-64, PR #59)
 
 ## Purpose
 
@@ -179,14 +179,14 @@ V5 does not include:
 
 ### Feat11.3 approved Experience Direction
 
-BOSS accepted the interactive checkpoint on Seeker on September 17, 2026, after
+The maintainer accepted the interactive checkpoint on Seeker on September 17, 2026, after
 reviewing the fixture journey, confirming the restore-feedback fix, and checking
 exclusive conflict selection and return navigation. Restore feedback shows only the
 latest result: a short-press hint and a completed-preview notice never appear together.
 This is product acceptance of the debug-only Experience Direction, not delivery of
 real authentication, backup, sync, restore, or undo. The subsequent bounded slice,
 `feat11.3.1`, adds the account shell and persisted account/data-choice state with
-deterministic credentials. BOSS accepted that First Usable Slice on September 18,
+deterministic credentials. The maintainer accepted that First Usable Slice on September 18,
 2026, under RRA-59.
 
 The approved checkpoint is intentionally fixture-backed and debug-only. It makes no
@@ -233,7 +233,7 @@ are deferred beyond the V5 manual account/backup release.
 
 #### First Usable Slice review packet
 
-BOSS accepted the debug build on Seeker on September 18, 2026, after the
+The maintainer accepted the debug build on Seeker on September 18, 2026, after the
 following review path and separate checks of toolbar and Android system Back.
 Acceptance covers the persisted demo account, cancellation, restart recovery and
 return navigation. It does not claim live authentication or manual data transfer.
@@ -260,12 +260,12 @@ cancels sign-in; post-acceptance Back preserves the authenticated session.
 
 ### Feat11.3.2 implementation contract
 
-BOSS authorized the next manual backup/sync slice on September 18, 2026. The accepted
+The maintainer authorized the next manual backup/sync slice on September 18, 2026. The accepted
 Experience Direction remains the interaction baseline. This slice gets its own First
 Usable Slice review before merge; physical acceptance may wait until the next day if
 the Seeker lock screen prevents testing. Code and automated verification may continue.
 
-BOSS completed and accepted the six-step Seeker functional walkthrough on September
+The maintainer completed and accepted the six-step Seeker functional walkthrough on September
 24, 2026, including manual sync and restart persistence. Account & Backup usability
 refinement is a low-priority follow-up (RRA-62); functional delivery remains the
 priority. This acceptance does not waive technical review, CI or the merge gate.
@@ -298,9 +298,9 @@ background work, sign-out/deletion controls, live credentials or billing configu
 
 ### Feat11.4.5 real manual-sync implementation contract
 
-BOSS authorized real manual sync on October 2, 2026 and moved the human checkpoint
+The maintainer authorized real manual sync on October 2, 2026 and moved the human checkpoint
 to a combined usable backup + sync candidate. On November 19, 2026 the coordinator
-reported BOSS's manual acceptance and merge of PR65 backup, and authorized updating
+reported the maintainer's manual acceptance and merge of PR65 backup, and authorized updating
 PR66 onto main for real manual-sync testing. Sync acceptance and merge remain separate.
 
 - Authpreview reuses the accepted manual-sync comparison and explicit conflict
@@ -321,7 +321,7 @@ in [feat11.4.5-firestore-manual-sync.md](feat11.4.5-firestore-manual-sync.md).
 
 ### Feat11.4.6 real whole-backup restore and one undo
 
-BOSS authorized the next bounded restore slice on October 2, 2026 and moved the human
+The maintainer authorized the next bounded restore slice on October 2, 2026 and moved the human
 checkpoint to the combined backup + sync + restore candidate. The preceding backup
 and sync PRs remain frozen dependencies; this authorization is not product acceptance
 or merge approval.
@@ -582,7 +582,7 @@ session. Only explicit sign-out clears it during ordinary navigation.
 
 #### Approved Feat11.4.1 account-choice correction — September 25, 2026
 
-BOSS approved separating successful demo sign-in from the decision to associate local
+The maintainer approved separating successful demo sign-in from the decision to associate local
 training data. The deterministic demo adapter remains debug-only and contacts no live
 Google or cloud service.
 
@@ -892,14 +892,14 @@ current lineage. An unowned profile or an unobserved newer remote generation may
 
 #### Functional acceptance checkpoint — September 24, 2026
 
-BOSS accepted the functional First Usable Slice after confirming that restore removed
+The maintainer accepted the functional First Usable Slice after confirming that restore removed
 the newly added record B, one undo brought B back, the account reported `Local changes`,
 and Home and History showed records A and B. The walkthrough used the accepted local
 demo adapter; it does not establish live Google or Firebase backup.
 
 The later presentation-only change colors Restore and Undo hold guidance with the theme
 error color. Its isolated API 29 Compose screen test passed 15/15, and the theme error
-color `#CF6679` has 5.36:1 contrast on the review surface `#0E0E0E`. BOSS waived a
+color `#CF6679` has 5.36:1 contrast on the review surface `#0E0E0E`. The maintainer waived a
 personal retest of this polish. Affected code review and PR CI remain required before
 merge.
 
