@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -402,7 +403,7 @@ class ActiveScreenTest {
 
     @Test
     fun addSetAndCompleteWorkout_invokeExactlyOnce() {
-        val set = SessionSet("set-a", squat.id, 1)
+        val set = SessionSet("set-a", squat.id, 1, reps = 5, weightKg = 100.0)
         var addExerciseId: String? = null
         var addExistingCount = -1
         var completeCalls = 0
@@ -423,6 +424,89 @@ class ActiveScreenTest {
             assertEquals(1, addExistingCount)
             assertEquals(1, completeCalls)
         }
+    }
+
+    @Test
+    fun completingWithUnloggedSets_asksFirst_andKeepTrainingCancels() {
+        val logged = SessionSet("set-a", squat.id, 1, reps = 5, weightKg = 100.0)
+        val weightOnly = SessionSet("set-b", squat.id, 2, weightKg = 100.0)
+        var completeCalls = 0
+        setContent(
+            ActiveUiState.InSession(session, listOf(squat), listOf(logged, weightOnly)),
+            onFinishWorkout = { completeCalls++ },
+        )
+
+        composeRule.onNodeWithTag(TestTags.ACTIVE_COMPLETE).performClick()
+        composeRule.onNodeWithText("Complete this workout?").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("1 of 2 sets logged. You can't add more sets after completing it.")
+            .assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(0, completeCalls) }
+
+        composeRule.onNodeWithTag(TestTags.ACTIVE_COMPLETE_CANCEL).performClick()
+        composeRule.onNodeWithText("Complete this workout?").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(0, completeCalls) }
+
+        composeRule.onNodeWithTag(TestTags.ACTIVE_COMPLETE).performClick()
+        composeRule.onNodeWithTag(TestTags.ACTIVE_COMPLETE_CONFIRM).performClick()
+        composeRule.onNodeWithText("Complete this workout?").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(1, completeCalls) }
+    }
+
+    @Test
+    fun completingWithNothingLogged_asksFirst() {
+        var completeCalls = 0
+        setContent(
+            ActiveUiState.InSession(session, listOf(squat), listOf(SessionSet("a", squat.id, 1))),
+            onFinishWorkout = { completeCalls++ },
+        )
+
+        composeRule.onNodeWithTag(TestTags.ACTIVE_COMPLETE).performClick()
+
+        composeRule.onNodeWithText("0 of 1 sets logged.", substring = true).assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(0, completeCalls) }
+    }
+
+    @Test
+    fun finishConfirmation_survivesRecreation() {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            IronPathTheme {
+                ActiveContent(
+                    uiState =
+                        ActiveUiState.InSession(
+                            session,
+                            listOf(squat),
+                            listOf(SessionSet("a", squat.id, 1)),
+                        ),
+                    elapsedSeconds = 65,
+                    nowMillis = { 1L },
+                    onNavigateToPlan = {},
+                    onStartSession = {},
+                    onUpdateSet = { _, _, _ -> },
+                    onAddSet = { _, _ -> },
+                    onFinishWorkout = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag(TestTags.ACTIVE_COMPLETE).performClick()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithText("Complete this workout?").assertIsDisplayed()
+    }
+
+    @Test
+    fun targetWeight_keepsItsDecimals() {
+        setContent(
+            ActiveUiState.InSession(
+                session,
+                listOf(squat.copy(plannedWeightKg = 62.5)),
+                listOf(SessionSet("set-a", squat.id, 1)),
+            )
+        )
+
+        composeRule.onNodeWithText("62.5\u00A0kg", substring = true).assertIsDisplayed()
     }
 
     @Test

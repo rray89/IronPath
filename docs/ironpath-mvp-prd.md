@@ -78,6 +78,9 @@ Supported Home states:
 - current week fully completed -> CTA to Plan for next week
 - no workout left today or later, with some missed -> show completed count and CTA to Plan for next week
 
+The summary heading names the week the plan covers (`This Week`, `Next Week`, `Upcoming Week` or `Past Week`).
+`Up Next` lists only workouts dated today or later. Missed workouts stay visible in Plan.
+
 ### Plan
 Plan owns the plan lifecycle:
 - no saved week -> Planner Setup
@@ -187,6 +190,7 @@ Exercise completion flexibility:
 - user may skip an exercise entirely
 - skipped exercises may remain with no completed sets
 - workout may still end even if some exercises or sets are incomplete
+- if any set is not logged, `Complete Workout` first asks for confirmation and shows how many sets are logged
 
 In-progress session rules:
 - only one in-progress session may exist at a time

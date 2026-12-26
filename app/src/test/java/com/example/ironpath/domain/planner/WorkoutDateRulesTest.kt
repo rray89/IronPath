@@ -1,6 +1,7 @@
 package com.example.ironpath.domain.planner
 
 import com.example.ironpath.data.local.entity.PlannedWorkout
+import com.example.ironpath.data.local.entity.WeeklyPlan
 import com.example.ironpath.data.local.entity.WorkoutStatus
 import com.example.ironpath.testutil.FakeTimeProvider
 import java.time.Duration
@@ -70,6 +71,49 @@ class WorkoutDateRulesTest {
         assertFalse(listOf(done, missed, later).canPlanNextWeek(today))
         assertTrue(listOf(done, missed, dueToday).canPlanNextWeek(today.plusDays(1)))
         assertFalse(emptyList<PlannedWorkout>().canPlanNextWeek(today))
+    }
+
+    @Test
+    fun `upcoming workouts leave out missed ones and follow the calendar`() {
+        val today = LocalDate.parse("2026-07-16")
+        val missed = workout("missed", "2026-07-15")
+        val dueToday = workout("today", "2026-07-16", dayOfWeek = 4)
+        val later = workout("later", "2026-07-18", dayOfWeek = 6)
+        val done = workout("done", "2026-07-17", status = WorkoutStatus.Completed)
+
+        assertEquals(
+            listOf(dueToday, later),
+            listOf(later, missed, done, dueToday).upcomingWorkouts(today),
+        )
+        assertEquals(listOf(later), listOf(dueToday, later).upcomingWorkouts(today.plusDays(1)))
+    }
+
+    @Test
+    fun `plan week is named from today`() {
+        fun plan(start: String, end: String) =
+            WeeklyPlan(id = "plan", startDate = start, endDate = end, createdAt = 1L)
+        val plan = plan("2027-01-04", "2027-01-10")
+
+        for ((today, expected) in
+            listOf(
+                "2026-12-27" to PlanWeek.Later,
+                "2026-12-28" to PlanWeek.Next,
+                "2027-01-03" to PlanWeek.Next,
+                "2027-01-04" to PlanWeek.Current,
+                "2027-01-10" to PlanWeek.Current,
+                "2027-01-11" to PlanWeek.Past,
+            )) {
+            assertEquals(today, expected, plan.weekRelativeTo(LocalDate.parse(today)))
+        }
+        // A plan may also start in the middle of the current week.
+        assertEquals(
+            PlanWeek.Current,
+            plan("2026-07-17", "2026-07-23").weekRelativeTo(LocalDate.parse("2026-07-16")),
+        )
+        assertEquals(
+            PlanWeek.Current,
+            plan("not-a-date", "2026-07-23").weekRelativeTo(LocalDate.parse("2026-07-16")),
+        )
     }
 
     @Test

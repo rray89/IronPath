@@ -21,6 +21,7 @@ internal const val SEED_READY = "BENCHMARK_SEED_READY"
 internal const val SEED_FAILED = "BENCHMARK_SEED_FAILED"
 internal const val ENTRY_GET_STARTED = "entry_get_started"
 internal const val ACTIVE_COMPLETE = "active_complete"
+internal const val ACTIVE_COMPLETE_CONFIRM_TEXT = "COMPLETE"
 internal const val HISTORY_TAB_RECORDS = "history_tab_records"
 internal const val ACTIVE_FIRST_EXERCISE = "1. Benchmark Movement 00"
 internal const val ACTIVE_FIRST_WEIGHT_FIELD = "set_weight_benchmark-set-000-00"
@@ -149,6 +150,13 @@ internal fun UiDevice.clickAndAwaitGone(
     check(wait(Until.gone(selector), UI_TIMEOUT_MS)) {
         "UI object did not disappear within ${UI_TIMEOUT_MS}ms: $selector"
     }
+}
+
+/** The seeded session keeps sets that are not logged, so completing it always asks first. */
+internal fun UiDevice.completePartialWorkout() {
+    scrollUntilFound(By.res(ACTIVE_COMPLETE)).click()
+    // Dialogs are separate windows, so their Compose tags are not exposed as resource IDs.
+    clickAndAwaitGone(By.text(ACTIVE_COMPLETE_CONFIRM_TEXT))
 }
 
 private fun UiDevice.requireStableObject(

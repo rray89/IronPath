@@ -23,22 +23,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -49,6 +53,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +64,7 @@ import com.example.ironpath.data.local.entity.SessionSet
 import com.example.ironpath.domain.session.SessionSetInput
 import com.example.ironpath.ui.components.GreenGradientButton
 import com.example.ironpath.ui.components.IronPathMark
+import com.example.ironpath.ui.components.weightNumberText
 import com.example.ironpath.ui.screens.WorkoutStartUiState
 import com.example.ironpath.ui.testing.TestTags
 import com.example.ironpath.ui.theme.IronPathTheme
@@ -303,6 +309,19 @@ private fun ActiveSessionState(
     onFinishWorkout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var confirmingFinish by rememberSaveable(session.id) { mutableStateOf(false) }
+    val loggedSets = sets.count { it.isLogged() }
+    if (confirmingFinish) {
+        FinishWorkoutDialog(
+            loggedSets = loggedSets,
+            totalSets = sets.size,
+            onConfirm = {
+                confirmingFinish = false
+                onFinishWorkout()
+            },
+            onDismiss = { confirmingFinish = false },
+        )
+    }
     Column(
         modifier =
             modifier
@@ -353,12 +372,94 @@ private fun ActiveSessionState(
         // Finish Workout button
         GreenGradientButton(
             text = "Complete Workout",
-            onClick = onFinishWorkout,
+            onClick = {
+                if (sets.isNotEmpty() && loggedSets == sets.size) onFinishWorkout()
+                else confirmingFinish = true
+            },
             modifier = Modifier.testTag(TestTags.ACTIVE_COMPLETE),
         )
 
         Spacer(Modifier.height(32.dp))
     }
+}
+
+/** Shown only when some sets are not logged, because a completed workout cannot be reopened. */
+@Composable
+private fun FinishWorkoutDialog(
+    loggedSets: Int,
+    totalSets: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Complete this workout?") },
+        text = {
+            Text(
+                "$loggedSets of $totalSets sets logged. " +
+                    "You can't add more sets after completing it.",
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                modifier = Modifier.testTag(TestTags.ACTIVE_COMPLETE_CONFIRM),
+            ) {
+                Text("COMPLETE")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag(TestTags.ACTIVE_COMPLETE_CANCEL),
+            ) {
+                Text("KEEP TRAINING")
+            }
+        },
+    )
+}
+
+private fun SessionSet.isLogged(): Boolean = reps != null && weightKg != null
+
+/**
+ * Sizes of the set table. The narrow columns follow the header text, so "SET" and "DONE" stay on
+ * one line. With large text the target no longer fits beside the inputs and moves above the table.
+ */
+private data class SetTableLayout(
+    val setWidth: Dp,
+    val doneWidth: Dp,
+    val targetInTable: Boolean,
+)
+
+@Composable
+private fun setTableLayout(): SetTableLayout {
+    val density = LocalDensity.current
+    val headerFontSize = MaterialTheme.typography.labelSmall.fontSize
+    val headerTextSize = with(density) { headerFontSize.toDp() }
+    return SetTableLayout(
+        setWidth = maxOf(36.dp, headerTextSize * 2.4f),
+        doneWidth = maxOf(40.dp, headerTextSize * 3.4f),
+        targetInTable = density.fontScale < LARGE_TEXT_SCALE,
+    )
+}
+
+private const val LARGE_TEXT_SCALE = 1.3f
+
+/** Non-breaking spaces let the text wrap only between the reps and the weight. */
+private fun SessionExercise.targetText(): String =
+    "$plannedReps reps @\u00A0${weightNumberText(plannedWeightKg)}\u00A0kg"
+
+@Composable
+private fun SetTableHeader(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -372,6 +473,8 @@ private fun ExerciseSection(
     onAddSet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val layout = setTableLayout()
+    val target = exercise.targetText()
     Column(modifier = modifier.fillMaxWidth()) {
         // Exercise name
         Text(
@@ -380,6 +483,15 @@ private fun ExerciseSection(
             color = MaterialTheme.colorScheme.onSurface,
         )
 
+        if (!layout.targetInTable) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Target: $target",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
         Spacer(Modifier.height(8.dp))
 
         // Column headers (spacing matches SetRow layout)
@@ -387,37 +499,16 @@ private fun ExerciseSection(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "SET",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(36.dp)
-            )
-            Text(
-                "TARGET",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                "KG",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
+            SetTableHeader("SET", Modifier.width(layout.setWidth))
+            if (layout.targetInTable) SetTableHeader("TARGET", Modifier.weight(1f))
+            SetTableHeader("KG", Modifier.weight(1f))
             Spacer(Modifier.width(4.dp))
-            Text(
-                "REPS",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            Box(modifier = Modifier.width(40.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    "DONE",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            SetTableHeader("REPS", Modifier.weight(1f))
+            Box(
+                modifier = Modifier.width(layout.doneWidth),
+                contentAlignment = Alignment.Center,
+            ) {
+                SetTableHeader("DONE")
             }
         }
 
@@ -430,7 +521,8 @@ private fun ExerciseSection(
                     set = set,
                     setSaveState = setSaveState,
                     exerciseName = exercise.name,
-                    planInfo = "${exercise.plannedReps}reps@${exercise.plannedWeightKg.toInt()}kg",
+                    target = target,
+                    layout = layout,
                     onUpdateSet = onUpdateSet,
                     nowMillis = nowMillis,
                 )
@@ -470,12 +562,13 @@ private fun SetRow(
     setSaveState: SetSaveUiState,
     set: SessionSet,
     exerciseName: String,
-    planInfo: String,
+    target: String,
+    layout: SetTableLayout,
     onUpdateSet: (setId: String, field: SetField, edit: (SessionSet) -> SessionSet) -> Unit,
     nowMillis: () -> Long,
     modifier: Modifier = Modifier,
 ) {
-    val isDone = set.reps != null && set.weightKg != null
+    val isDone = set.isLogged()
 
     Row(
         modifier =
@@ -499,23 +592,22 @@ private fun SetRow(
             color =
                 if (set.isExtra) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.width(36.dp),
+            modifier = Modifier.width(layout.setWidth),
         )
 
-        // Plan
-        Text(
-            text = planInfo,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
+        // Target
+        if (layout.targetInTable) {
+            Text(
+                text = target,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+        }
 
         // Weight input
         CompactNumberField(
-            value =
-                set.weightKg?.let {
-                    if (it == it.toLong().toDouble()) it.toInt().toString() else it.toString()
-                } ?: "",
+            value = set.weightKg?.let(::weightNumberText) ?: "",
             onValueChange = { text ->
                 val now = nowMillis()
                 onUpdateSet(set.id, SetField.Weight) { SessionSetInput.withWeight(it, text, now) }
@@ -547,7 +639,7 @@ private fun SetRow(
 
         // Done indicator (passive — auto-filled when both kg and reps are entered)
         Box(
-            modifier = Modifier.width(40.dp),
+            modifier = Modifier.width(layout.doneWidth),
             contentAlignment = Alignment.Center,
         ) {
             if (isDone) {

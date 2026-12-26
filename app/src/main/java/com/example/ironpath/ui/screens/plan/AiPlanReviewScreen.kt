@@ -61,6 +61,7 @@ import com.example.ironpath.domain.planner.PlanningFailure
 import com.example.ironpath.domain.planner.WorkoutDraft
 import com.example.ironpath.domain.planner.requiresTargetLoad
 import com.example.ironpath.ui.components.GreenGradientButton
+import com.example.ironpath.ui.components.weightNumberText
 import com.example.ironpath.ui.screens.home.dayOfWeekAbbrev
 import com.example.ironpath.ui.testing.TestTags
 import com.example.ironpath.ui.theme.SurfaceContainerHigh
@@ -413,15 +414,26 @@ private fun AiExerciseEditorDialog(
                 loadAffirmed && weight > PlanValidationLimits.MIN_WEIGHT_KG
             else -> weight == 0.0
         }
-    val canConfirm =
-        selectedEntry != null &&
-            sets in
-                PlanValidationLimits.MIN_SETS_PER_EXERCISE..PlanValidationLimits
-                        .MAX_SETS_PER_EXERCISE &&
-            reps in PlanValidationLimits.MIN_REPS_PER_SET..PlanValidationLimits.MAX_REPS_PER_SET &&
-            hasValidLoad &&
-            weight != null &&
+    val hasValidSets =
+        sets in
+            PlanValidationLimits.MIN_SETS_PER_EXERCISE..PlanValidationLimits.MAX_SETS_PER_EXERCISE
+    val hasValidReps =
+        reps in PlanValidationLimits.MIN_REPS_PER_SET..PlanValidationLimits.MAX_REPS_PER_SET
+    val isLoadInRange =
+        weight != null &&
             weight in PlanValidationLimits.MIN_WEIGHT_KG..PlanValidationLimits.MAX_WEIGHT_KG
+    val canConfirm =
+        selectedEntry != null && hasValidSets && hasValidReps && hasValidLoad && isLoadInRange
+    val setsError =
+        "Enter ${PlanValidationLimits.MIN_SETS_PER_EXERCISE}–${PlanValidationLimits.MAX_SETS_PER_EXERCISE} sets."
+            .takeIf { !hasValidSets }
+    val repsError =
+        "Enter ${PlanValidationLimits.MIN_REPS_PER_SET}–${PlanValidationLimits.MAX_REPS_PER_SET} reps."
+            .takeIf { !hasValidReps }
+    val needsLoad = selectedEntry?.requiresTargetLoad() == true
+    val loadError =
+        "Enter a load above 0 kg, up to ${weightNumberText(PlanValidationLimits.MAX_WEIGHT_KG)} kg."
+            .takeIf { needsLoad && loadAffirmed && !(hasValidLoad && isLoadInRange) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -467,6 +479,8 @@ private fun AiExerciseEditorDialog(
                         value = setsText,
                         onValueChange = { setsText = it },
                         label = { Text("Sets") },
+                        isError = setsError != null,
+                        supportingText = setsError?.let { { Text(it) } },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth().testTag(TestTags.PLAN_AI_EDITOR_SETS),
@@ -477,6 +491,8 @@ private fun AiExerciseEditorDialog(
                         value = repsText,
                         onValueChange = { repsText = it },
                         label = { Text("Reps") },
+                        isError = repsError != null,
+                        supportingText = repsError?.let { { Text(it) } },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth().testTag(TestTags.PLAN_AI_EDITOR_REPS),
@@ -495,13 +511,14 @@ private fun AiExerciseEditorDialog(
                                 else "Target load (kg)"
                             )
                         },
+                        isError = loadError != null,
                         supportingText =
-                            if (selectedEntry?.requiresTargetLoad() == true && !loadAffirmed) {
+                            if (needsLoad && !loadAffirmed) {
                                 { Text("Enter the target load in kilograms.") }
                             } else {
-                                null
+                                loadError?.let { { Text(it) } }
                             },
-                        enabled = selectedEntry?.requiresTargetLoad() == true,
+                        enabled = needsLoad,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth().testTag(TestTags.PLAN_AI_EDITOR_WEIGHT),
@@ -563,7 +580,7 @@ private fun AiExerciseEditorDialog(
                                                 preservesLoad &&
                                                     (request.original?.targetWeightKg ?: 0.0) > 0
                                             ) {
-                                                request.original!!.targetWeightKg.editableWeight()
+                                                weightNumberText(request.original!!.targetWeightKg)
                                             } else {
                                                 ""
                                             }
@@ -633,7 +650,7 @@ private fun ExerciseDraft.prescriptionLabel(entry: ExerciseCatalogEntry?): Strin
         when {
             entry.isBodyweight() -> "BW"
             entry?.requiresTargetLoad() == false -> "No load"
-            targetWeightKg > 0 -> "${targetWeightKg.editableWeight()}kg"
+            targetWeightKg > 0 -> "${weightNumberText(targetWeightKg)}kg"
             else -> "Set load"
         }
     return "$sets×$reps · $load"
@@ -648,12 +665,9 @@ private fun initialWeightText(
 ): String =
     when {
         entry?.requiresTargetLoad() == false -> "0"
-        exercise != null && exercise.targetWeightKg > 0 -> exercise.targetWeightKg.editableWeight()
+        exercise != null && exercise.targetWeightKg > 0 -> weightNumberText(exercise.targetWeightKg)
         else -> ""
     }
-
-private fun Double.editableWeight(): String =
-    if (this % 1.0 == 0.0) toInt().toString() else toString()
 
 private fun PlanningFailure.reviewMessage(): String =
     when (this) {

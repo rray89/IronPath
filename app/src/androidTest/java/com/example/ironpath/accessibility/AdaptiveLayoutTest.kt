@@ -5,6 +5,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
@@ -26,8 +27,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -51,6 +54,7 @@ import com.example.ironpath.domain.planner.ExerciseDraft
 import com.example.ironpath.domain.planner.GeneratedPlan
 import com.example.ironpath.domain.planner.PlanDraft
 import com.example.ironpath.domain.planner.PlanValidationContext
+import com.example.ironpath.domain.planner.PlanWeek
 import com.example.ironpath.domain.planner.PlanningEngineType
 import com.example.ironpath.domain.planner.PlanningGoal
 import com.example.ironpath.domain.planner.PlanningProviderMetadata
@@ -82,6 +86,7 @@ import com.example.ironpath.ui.testing.TestTags
 import com.example.ironpath.ui.theme.IronPathTheme
 import java.time.LocalDate
 import java.time.ZoneOffset
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -462,6 +467,59 @@ class AdaptiveLayoutTest {
     }
 
     @Test
+    fun activeSession_compactPortraitAt200Percent_keepsTableHeadersOnOneLine() {
+        setAdaptiveContent(COMPACT_PORTRAIT) { ActiveSessionContent() }
+
+        assertTableHeadersFit("SET", "KG", "REPS", "DONE")
+        composeRule.onNodeWithText("TARGET").assertDoesNotExist()
+        composeRule
+            .onNodeWithText("Target: 5 reps @\u00A0100\u00A0kg")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun activeSession_standardPortraitAt100Percent_keepsTargetInTheTable() {
+        setAdaptiveContent(STANDARD_PORTRAIT) { ActiveSessionContent() }
+
+        assertTableHeadersFit("SET", "TARGET", "KG", "REPS", "DONE")
+        composeRule.onNodeWithText("5 reps @\u00A0100\u00A0kg").assertIsDisplayed()
+    }
+
+    private fun assertTableHeadersFit(vararg headers: String) {
+        headers.forEach { header ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule
+                .onNodeWithText(header)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals("$header lines", 1, layout.lineCount)
+            // The other layout values describe only the part of the word that was laid out.
+            val textWidth = layout.multiParagraph.maxIntrinsicWidth
+            assertTrue(
+                "$header needs ${textWidth}px but has ${layout.size.width}px",
+                textWidth <= layout.size.width + TOUCH_TOLERANCE_PX,
+            )
+        }
+    }
+
+    @Test
+    fun finishConfirmation_compactLandscapeAt200Percent_keepsBothChoicesReachable() {
+        setAdaptiveContent(COMPACT_LANDSCAPE) { ActiveSessionContent() }
+        composeRule.onNodeWithTag(TestTags.ACTIVE_COMPLETE).performScrollTo().performClick()
+
+        listOf(TestTags.ACTIVE_COMPLETE_CONFIRM, TestTags.ACTIVE_COMPLETE_CANCEL).forEach { tag ->
+            composeRule
+                .onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHasClickAction()
+                .assertMinimumTouchTarget(tag)
+        }
+    }
+
+    @Test
     fun activeEmptyState_compactLandscapeAt200Percent_keepsPrimaryActionReachable() {
         setAdaptiveContent(COMPACT_LANDSCAPE) {
             ActiveContent(
@@ -511,8 +569,8 @@ class AdaptiveLayoutTest {
             HomeContent(
                 uiState =
                     HomeUiState.ActivePlan(
-                        plan = plan,
-                        workouts = listOf(workout),
+                        week = PlanWeek.Current,
+                        upcomingWorkouts = listOf(workout),
                         planned = 1,
                         completed = 0,
                         todayWorkout = workout,
@@ -543,8 +601,8 @@ class AdaptiveLayoutTest {
             HomeContent(
                 uiState =
                     HomeUiState.ActivePlan(
-                        plan = plan,
-                        workouts = listOf(workout),
+                        week = PlanWeek.Past,
+                        upcomingWorkouts = emptyList(),
                         planned = 1,
                         completed = 0,
                         todayWorkout = null,
