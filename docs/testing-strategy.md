@@ -52,7 +52,7 @@
 - Coverage on new code below 80% triggers review. Reviewers inspect branch/condition coverage and the applicable JVM, Room, Compose, navigation, accessibility, journey, and performance tests before deciding whether the gap is acceptable.
 - Sonar secrets and account identifiers are repository settings. Fork pull requests never receive the token and skip Sonar upload.
 - SonarScanner for Gradle 7.3.1.8318 runs under Java 21 and provides the required AGP 9 and task-backed KSP compatibility; 7.2.3.7755 fails against AGP 9.1's current Android DSL.
-- The local scanner command in `AGENTS.md` and `CLAUDE.md` assumes the four Sonar values are exported and both XML reports already exist under `coverage/`. It is optional locally; required test gates remain independent of Sonar availability.
+- The local scanner command in `AGENTS.md` assumes the four Sonar values are exported and both XML reports already exist under `coverage/`. It is optional locally; required test gates remain independent of Sonar availability.
 
 ## Migration policy
 

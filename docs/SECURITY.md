@@ -1,0 +1,41 @@
+# Security and privacy rules
+
+These rules summarize the PRDs and [firebase/README.md](../firebase/README.md). Where another
+guide is stricter, follow that guide.
+
+## Never publish
+
+- Real workout data, account details, tokens, user IDs or a filled-in `google-services.json`.
+  Use made-up data in tests, screenshots, logs and examples.
+- Service-account keys, Firebase CLI tokens or App Check debug tokens. They never belong in
+  the app, `firebase/` or CI.
+- The live Firebase project's identifiers. Keep the `authpreview` configuration outside the
+  repository; the build rejects a path inside it.
+
+## Protect the person's data
+
+- Signing in uploads nothing. Every upload needs its own confirmation.
+- Keep Firestore deny-by-default and limited to the owner. Test a rules change with
+  `./gradlew firebaseRulesTest`. CI never uses the live project.
+- Keep Android cloud backup off, and device transfer limited to the workout database and the
+  onboarding flag.
+- Treat anything from an AI model or the network as untrusted. Validate it before it reaches
+  the database.
+- Do not log tokens, user IDs, email addresses, plan or backup contents, or raw provider errors.
+
+## Keep test features out of release
+
+- Remote AI, demo accounts and their settings live in debug sources only.
+- A developer's AI key stays in memory. Never write it to the database, preferences, logs or
+  source.
+- Remote AI is off by default and does not receive notes or workout history.
+
+## On a physical device
+
+Do not run connected instrumentation, or clear or uninstall the app, on a device whose data
+should be kept. The full rule is in [AGENTS.md](../AGENTS.md#device-policy).
+
+## Report a security problem
+
+Open an issue that says you found one, without the details or any personal data. The
+maintainer will arrange a private way to send the rest.
