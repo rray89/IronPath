@@ -104,16 +104,13 @@ The product history and future scope remain documented in the
 [V3](docs/ironpath-v3-prd.md), and [V4](docs/ironpath-v4-ai-planning-prd.md) PRDs.
 
 
-## Combined reliability candidate
+## Combined reliability work
 
-The integration branch combines the unmerged candidates [PR69](https://github.com/rray89/IronPath/pull/69),
-[PR70](https://github.com/rray89/IronPath/pull/70) and [PR71](https://github.com/rray89/IronPath/pull/71),
-plus restoration of V2 3.2/3.3 rule review. See the
-[combined review guide](docs/combined-review-candidate.md) for its sources, verification
-scope and concentrated product walkthrough. Technical tests do not establish BOSS
-product acceptance; the original PRs remain separate, open candidates.
+[PR69](https://github.com/rray89/IronPath/pull/69), [PR70](https://github.com/rray89/IronPath/pull/70),
+[PR71](https://github.com/rray89/IronPath/pull/71) and [PR72](https://github.com/rray89/IronPath/pull/72),
+which restores V2 3.2/3.3 rule review, are merged. The
+[combined review guide](docs/combined-review-candidate.md) was written before the merge and
+records the sources, verification scope and product walkthrough. Technical tests do not
+establish product acceptance.
 
-The Debug candidate retains main's account/backup demo behavior. It does not include
-the separate PR65–68 real cloud backup/sync/restore/deletion candidate chain. Existing
-authpreview identity behavior is preserved. Deletion-service implementation remains
-paused, and this candidate performs no real-provider inference or live cloud setup.
+Deletion of a real cloud account is not implemented; Debug has a demo only.
