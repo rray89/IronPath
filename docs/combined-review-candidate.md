@@ -56,7 +56,7 @@ post-accept editor, Active exercise editor or AI free-text policy is added.
    menu, next-week and record/source decisions. Verify the text and sequence are usable.
 
 Internal DevTools and seeded data are optional manual fixtures; this worker never
-installs, clears, resets or runs tests on the physical device. The maintainer chooses the
+installs, clears, resets or runs tests on the physical device. The maintainer/root chooses the
 final manual environment. The combined APK uses the current Debug account/backup demo,
 not the separate PR65–68 real cloud candidate chain. Real identity from main remains
 available only in its existing variant. The deletion service remains paused.
