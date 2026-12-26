@@ -293,5 +293,5 @@ This clarification supersedes the optional automatic completion rule above.
   the newly accepted plan. AI review retains its V4 validation/catalog path; the
   legacy rule-based review remains a separate path.
 
-BOSS has moved user testing to the final combined candidate. Automated validation
+The maintainer has moved user testing to the final combined candidate. Automated validation
 and independent code review do not count as that product acceptance.

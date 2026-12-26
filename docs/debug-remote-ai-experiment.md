@@ -3,7 +3,7 @@
 ## Candidate status and scope
 
 October 4, 2026: feat9.6.1 / feat9.4.1 implementation candidate. Product acceptance
-and live inference are pending. BOSS approved the combined DeepSeek → OpenRouter →
+and live inference are pending. The maintainer approved the combined DeepSeek → OpenRouter →
 final-accept work and moved intermediate product checks to the final candidate.
 No provider request, credit purchase, device installation or user-data operation is
 part of the technical verification. Existing Gemini live evidence below is historical.
@@ -100,7 +100,7 @@ INTERNET permission alone is not proof of remote AI inclusion or exclusion.
    confirm one plan. An expired/invalid draft must remain unaccepted with violations.
 6. Exercise an invalid credential and a parseable, invalid workout. Verify that retry and local generation are explicit choices and a prior draft survives failed regeneration.
 
-Live verification requires BOSS to name the provider(s), supply their own restricted
+Live verification requires the maintainer to name the provider(s), supply their own restricted
 keys through the app, and set a small request-count/spend cap. Buying credits and
 running live requests remain separate authorization. Hand testing is a final product
 gate; automatic test passes do not count as that approval.

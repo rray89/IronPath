@@ -5,9 +5,9 @@ and merged, real manual-sync product acceptance pending.
 
 ## Scope and decisions
 
-BOSS authorized this bounded slice on October 2, 2026, moving the human checkpoint
+The maintainer authorized this bounded slice on October 2, 2026, moving the human checkpoint
 to a usable combined real backup + sync candidate. On November 19, 2026 the
-coordinator reported BOSS's manual acceptance and merge of PR65, then authorized
+coordinator reported the maintainer's manual acceptance and merge of PR65, then authorized
 integrating main `1e8143ed23c30bf48da2d6afa52ed1f27307bdf6` and retargeting PR66 to
 main for sync testing. This integration preserves the hidden Manual drawer entry,
 Firestore 403 fix, cross-device backup protection and actionable error presentation.
@@ -64,7 +64,7 @@ remains metadata-only. The checked-in rules are unchanged.
   including cloud review copy, conflict choices, cancellation and 200% font scale.
 - JDK21, bounded Gradle workers/memory, formatting, lint, debug/release/authpreview
   builds, JVM/core coverage, checked-in Firebase rules, and applicable cloud CI.
-- Local Android emulators and Seeker checks are deferred by BOSS; no device install,
+- Local Android emulators and Seeker checks are deferred by the maintainer; no device install,
   clear/uninstall, live backend write, or frozen PR65 APK replacement is permitted.
 - Current merge review follows the November 19 Claude Code gate, including two
   sequential read-only rounds for this auth/data change. Historical Astra reviews

@@ -466,7 +466,7 @@ boundary. The key and raw provider payload are not part of the recorded evidence
 ### Remote comparison follow-up (feat9.6.1) and final acceptance (feat9.4.1)
 
 Status: implementation in progress; technical candidate and final product acceptance pending.
-BOSS approved implementation on October 4, 2026 and moved intermediate hand testing
+The maintainer approved implementation on October 4, 2026 and moved intermediate hand testing
 and product checkpoints to the final combined candidate. Automated verification and
 two sequential independent reviews remain required. No live inference is authorized.
 

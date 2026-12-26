@@ -1,7 +1,7 @@
 # Combined reliability review candidate
 
 This candidate keeps one code baseline for the local plan → training → history →
-records → next-week loop. It remains unmerged pending concentrated BOSS product
+records → next-week loop. It remains unmerged pending concentrated maintainer product
 acceptance. This guide preserves the original MVP, V2 3.2/3.3, V3 feat8 and V4
 feat9.4/feat9.6.1 identities rather than inventing a new feature number.
 
@@ -56,7 +56,7 @@ post-accept editor, Active exercise editor or AI free-text policy is added.
    menu, next-week and record/source decisions. Verify the text and sequence are usable.
 
 Internal DevTools and seeded data are optional manual fixtures; this worker never
-installs, clears, resets or runs tests on the physical device. BOSS/root chooses the
+installs, clears, resets or runs tests on the physical device. The maintainer/root chooses the
 final manual environment. The combined APK uses the current Debug account/backup demo,
 not the separate PR65–68 real cloud candidate chain. Real identity from main remains
 available only in its existing variant. The deletion service remains paused.

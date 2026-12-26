@@ -4,7 +4,7 @@ This slice adds a read-only review of the latest complete backup, a held whole-b
 replacement, and one durable undo. It uses the accepted demo adapter stored inside this
 app on this device. It is not a live Google or Firebase backup and does not protect data
 from uninstall or device loss. Restore is latest-complete-only; there is no historical
-backup picker. BOSS accepted the functional walkthrough on September 24, 2026: restore
+backup picker. The maintainer accepted the functional walkthrough on September 24, 2026: restore
 removed record B, undo brought it back, the account reported **Local changes**, and Home
 and History showed records A and B. The small red hold-guidance polish uses automated
 checks; affected code review and PR CI remain pending.
