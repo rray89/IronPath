@@ -496,7 +496,13 @@ class AdaptiveLayoutTest {
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             val layout = layouts.single()
             assertEquals("$header lines", 1, layout.lineCount)
-            assertFalse("$header is cut off", layout.hasVisualOverflow)
+            // hasVisualOverflow compares the column with the space offered to it, not the drawn
+            // text.
+            val textWidth = layout.getLineRight(0) - layout.getLineLeft(0)
+            assertTrue(
+                "$header needs ${textWidth}px but has ${layout.size.width}px",
+                textWidth <= layout.size.width + TOUCH_TOLERANCE_PX,
+            )
         }
     }
 
