@@ -14,7 +14,9 @@ guide is stricter, follow that guide.
 
 ## Protect the person's data
 
-- Signing in uploads nothing. Every upload needs its own confirmation.
+- Signing in uploads nothing. Every upload needs its own confirmation, except automatic backup
+  after the person turns it on. That opt-in is off by default, covers one account on one device
+  and ends at sign-out.
 - Keep Firestore deny-by-default and limited to the owner. Test a rules change with
   `./gradlew firebaseRulesTest`. CI never uses the live project.
 - Keep Android cloud backup off, and device transfer limited to the workout database and the

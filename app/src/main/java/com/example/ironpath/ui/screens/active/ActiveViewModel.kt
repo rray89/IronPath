@@ -17,7 +17,9 @@ import com.example.ironpath.domain.planner.findNextUpcomingWorkout
 import com.example.ironpath.domain.planner.findWorkoutScheduledToday
 import com.example.ironpath.domain.session.StartPlannedWorkoutUseCase
 import com.example.ironpath.domain.session.StartWorkoutResult
+import com.example.ironpath.domain.session.WorkoutProgressTracker
 import com.example.ironpath.domain.time.TimeProvider
+import com.example.ironpath.notification.WorkoutNotificationController
 import com.example.ironpath.ui.screens.WorkoutStartUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -30,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -49,6 +52,8 @@ constructor(
     private val startPlannedWorkout: StartPlannedWorkoutUseCase,
     private val timeProvider: TimeProvider,
     private val idProvider: IdProvider,
+    private val workoutProgress: WorkoutProgressTracker,
+    private val workoutNotification: WorkoutNotificationController,
     private val profileGenerationToken: ProfileGenerationToken? = null,
 ) : ViewModel() {
 
@@ -85,6 +90,24 @@ constructor(
     // Elapsed timer (seconds since session started)
     private val _elapsedSeconds = MutableStateFlow(0L)
     val elapsedSeconds: StateFlow<Long> = _elapsedSeconds.asStateFlow()
+
+    private val everySecond = flow {
+        while (true) {
+            emit(Unit)
+            delay(1_000)
+        }
+    }
+
+    /** The running rest, or null when there is none. */
+    val rest: StateFlow<RestUiState?> =
+        combine(workoutProgress.observe(), everySecond) { progress, _ ->
+                progress?.rest?.let { rest ->
+                    val remaining = rest.remainingMillis(timeProvider.epochMillis())
+                    // Round up, so the timer disappears at 0:00 and not one second early.
+                    if (remaining > 0) RestUiState(rest.setId, (remaining + 999) / 1_000) else null
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         profileGenerationToken?.let { token ->
@@ -211,6 +234,20 @@ constructor(
 
     fun nowMillis(): Long = timeProvider.epochMillis()
 
+    fun extendRest() {
+        val setId = rest.value?.setId ?: return
+        viewModelScope.launch { workoutProgress.extendRest(setId) }
+    }
+
+    fun skipRest() {
+        val setId = rest.value?.setId ?: return
+        viewModelScope.launch { workoutProgress.skipRest(setId) }
+    }
+
+    fun onNotificationsTurnedOn() {
+        viewModelScope.launch { workoutNotification.refresh() }
+    }
+
     fun addExtraSet(exerciseId: String, currentSetCount: Int) {
         val expectedProfileGeneration = profileGenerationToken?.current()
         if (profileGenerationToken != null && expectedProfileGeneration == null) return
@@ -302,6 +339,8 @@ data class SetSaveUiState(
     fun withFailure(key: Pair<String, SetField>) =
         SetSaveUiState(failures + (key to (failures[key] ?: 0) + 1), unsaved + key)
 }
+
+data class RestUiState(val setId: String, val remainingSeconds: Long)
 
 enum class SetField {
     Weight,

@@ -14,6 +14,8 @@ import com.example.ironpath.data.repository.PlanRepository
 import com.example.ironpath.data.repository.SessionRepository
 import com.example.ironpath.domain.session.StartPlannedWorkoutUseCase
 import com.example.ironpath.domain.session.StartWorkoutResult
+import com.example.ironpath.domain.session.WorkoutProgressTracker
+import com.example.ironpath.notification.WorkoutNotificationController
 import com.example.ironpath.testutil.FakeIdProvider
 import com.example.ironpath.testutil.FakeTimeProvider
 import com.example.ironpath.util.MainDispatcherRule
@@ -51,6 +53,7 @@ class ActiveViewModelTest {
     private lateinit var viewModel: ActiveViewModel
     private val timeProvider = FakeTimeProvider()
     private val idProvider = FakeIdProvider()
+    private val workoutNotification = mockk<WorkoutNotificationController>(relaxed = true)
 
     private val activeSessionFlow = MutableStateFlow<ActiveSession?>(null)
     private val activePlanFlow = MutableStateFlow<WeeklyPlan?>(null)
@@ -143,6 +146,8 @@ class ActiveViewModelTest {
                 startPlannedWorkout,
                 timeProvider,
                 idProvider,
+                WorkoutProgressTracker(sessionRepository, timeProvider),
+                workoutNotification,
             )
     }
 
@@ -159,8 +164,65 @@ class ActiveViewModelTest {
      * without cancellation, runTest's post-block advanceUntilIdle() would spin it forever and OOM.
      */
     private fun runTestCancelling(block: suspend TestScope.() -> Unit) = runTest {
-        block()
-        viewModel.viewModelScope.cancel()
+        try {
+            block()
+        } finally {
+            viewModel.viewModelScope.cancel()
+        }
+    }
+
+    // -- rest timer --
+
+    private fun startRest() {
+        val exercise = makeSessionExercise(sets = 2)
+        every { sessionRepository.observeExercisesForSession(any()) } returns
+            flowOf(listOf(exercise))
+        every { sessionRepository.observeSetsForExercises(any()) } returns
+            flowOf(
+                listOf(
+                    SessionSet("set1", exercise.id, 1, 10, 60.0, false, timeProvider.epochMillis()),
+                    SessionSet("set2", exercise.id, 2, weightKg = 60.0),
+                )
+            )
+        activeSessionFlow.value = session
+    }
+
+    @Test
+    fun `rest counts down in whole seconds and disappears at zero`() = runTestCancelling {
+        viewModel.rest.test {
+            assertEquals(null, awaitItem())
+            startRest()
+            assertEquals(RestUiState("set1", 90), awaitItem())
+            timeProvider.advanceBy(Duration.ofMillis(89_500))
+            assertEquals(RestUiState("set1", 1), awaitItem())
+            timeProvider.advanceBy(Duration.ofMillis(500))
+            assertEquals(null, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `rest can be extended and skipped`() = runTestCancelling {
+        // Without a rest both actions do nothing.
+        viewModel.extendRest()
+        viewModel.skipRest()
+        viewModel.rest.test {
+            assertEquals(null, awaitItem())
+            startRest()
+            assertEquals(90L, awaitItem()?.remainingSeconds)
+            viewModel.extendRest()
+            assertEquals(120L, awaitItem()?.remainingSeconds)
+            viewModel.skipRest()
+            assertEquals(null, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `turning notifications on shows the workout at once`() = runTestCancelling {
+        viewModel.onNotificationsTurnedOn()
+
+        coVerify(exactly = 1) { workoutNotification.refresh() }
     }
 
     // -- uiState transitions --

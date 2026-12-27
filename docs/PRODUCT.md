@@ -30,7 +30,8 @@ and reviewing what was done. It is a portfolio project, not a production fitness
 - An autonomous coach or a coaching chat
 - Accounts, cloud backup and remote AI in release builds. Accounts and backup exist only in
   the debug demo and the private `authpreview` build; remote AI is a debug experiment.
-- Background or real-time sync
+- Real-time sync, and background merging of cloud changes. The private `authpreview` build has
+  opt-in automatic backup, which only uploads.
 - Wearables and Health Connect
 - Social features, subscriptions and billing
 - iOS and web
@@ -45,5 +46,6 @@ and reviewing what was done. It is a portfolio project, not a production fitness
 | [V4](ironpath-v4-ai-planning-prd.md) | AI planning |
 | [V5](ironpath-v5-menu-account-backup-prd.md) | menu, account and backup |
 | [Exercise pictures](ironpath-exercise-pictures-prd.md) | drawings in the workout preview |
+| [Live workout](ironpath-live-workout-prd.md) | rest timer and the workout notification |
 
 A later PRD replaces an earlier one only where it says so.

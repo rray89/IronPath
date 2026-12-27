@@ -188,9 +188,12 @@ internal fun ManualBackupReviewScreen(
                 },
                 when (review) {
                     is ManualReview.Sync ->
-                        "The latest complete backup was downloaded for this comparison. Confirming publishes the merged result when needed, then applies it to this device. Cancel leaves local and cloud data unchanged."
+                        "The latest complete backup was downloaded for this comparison. Confirming publishes the merged result when needed, then applies it to this device. Cancel merges nothing."
                     is ManualReview.Backup ->
-                        "Only confirming this preview uploads included training data to your Google account's IronPath backup."
+                        if (ui.autoBackup.enabled)
+                            "Confirming uploads included training data now. If you cancel, automatic backup may still upload it later."
+                        else
+                            "Only confirming this preview uploads included training data to your Google account's IronPath backup."
                     is ManualReview.Restore ->
                         "The latest complete cloud backup was downloaded and validated. Only holding Restore replaces local training data. Cancel leaves local data and the previous undo unchanged. The cloud backup is unchanged."
                     is ManualReview.Undo ->

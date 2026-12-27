@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -534,6 +535,65 @@ class ActiveScreenTest {
             .assertIsDisplayed()
     }
 
+    @Test
+    fun rest_showsTimeWithSpokenLabel_andBothActions() {
+        var extended = 0
+        var skipped = 0
+        setContent(
+            ActiveUiState.InSession(session, listOf(squat), emptyList()),
+            rest = RestUiState("set-a", remainingSeconds = 72),
+            onExtendRest = { extended++ },
+            onSkipRest = { skipped++ },
+        )
+
+        composeRule.onNodeWithText("REST 1:12").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Rest 1 min 12 sec left").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Add 30 seconds of rest").performClick()
+        composeRule.onNodeWithContentDescription("Skip rest").performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(1, extended)
+            assertEquals(1, skipped)
+        }
+    }
+
+    @Test
+    fun noRest_hidesTheTimer() {
+        setContent(ActiveUiState.InSession(session, listOf(squat), emptyList()))
+
+        composeRule.onNodeWithTag(TestTags.ACTIVE_REST_TIMER).assertDoesNotExist()
+        composeRule.onNodeWithText("TURN ON").assertDoesNotExist()
+    }
+
+    @Test
+    fun notificationPrompt_offersToTurnOnOrHide() {
+        var accepted = 0
+        var dismissed = 0
+        setContent(
+            ActiveUiState.InSession(session, listOf(squat), emptyList()),
+            notificationPrompt = WorkoutNotificationPrompt(false, { accepted++ }, { dismissed++ }),
+        )
+
+        composeRule.onNodeWithText("TURN ON").performClick()
+        composeRule.onNodeWithText("NOT NOW").performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(1, accepted)
+            assertEquals(1, dismissed)
+        }
+    }
+
+    @Test
+    fun notificationPrompt_afterRefusal_opensSettings() {
+        setContent(
+            ActiveUiState.InSession(session, listOf(squat), emptyList()),
+            notificationPrompt = WorkoutNotificationPrompt(true, {}, {}),
+        )
+
+        composeRule.onNodeWithText("OPEN SETTINGS").assertIsDisplayed().assertHasClickAction()
+        composeRule.onNodeWithText("TURN ON").assertDoesNotExist()
+    }
+
     private fun setContent(
         state: ActiveUiState,
         startState: WorkoutStartUiState = WorkoutStartUiState(),
@@ -543,6 +603,10 @@ class ActiveScreenTest {
         onUpdateSet: (String, SetField, (SessionSet) -> SessionSet) -> Unit = { _, _, _ -> },
         onAddSet: (String, Int) -> Unit = { _, _ -> },
         onFinishWorkout: () -> Unit = {},
+        rest: RestUiState? = null,
+        onExtendRest: () -> Unit = {},
+        onSkipRest: () -> Unit = {},
+        notificationPrompt: WorkoutNotificationPrompt? = null,
     ) {
         composeRule.setContent {
             IronPathTheme {
@@ -557,6 +621,10 @@ class ActiveScreenTest {
                         onUpdateSet = onUpdateSet,
                         onAddSet = onAddSet,
                         onFinishWorkout = onFinishWorkout,
+                        rest = rest,
+                        onExtendRest = onExtendRest,
+                        onSkipRest = onSkipRest,
+                        notificationPrompt = notificationPrompt,
                     )
                 }
             }

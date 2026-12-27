@@ -31,12 +31,16 @@ constructor(
     localContext: AccountContextReader,
     private val backup: BackupCoordinator,
     private val capabilities: AccountExperienceCapabilities = AccountExperienceCapabilities.Demo,
+    private val autoBackup: AutoBackupController = UnavailableAutoBackupController,
 ) : ViewModel() {
     val state = accountGateway.state
     private val mutableManual = MutableStateFlow(ManualBackupUiState())
     val manual: StateFlow<ManualBackupUiState> = mutableManual
 
     init {
+        viewModelScope.launch {
+            autoBackup.state.collect { auto -> mutableManual.update { it.copy(autoBackup = auto) } }
+        }
         viewModelScope.launch {
             backup.status.collect { status -> mutableManual.update { it.copy(status = status) } }
         }
@@ -669,6 +673,25 @@ constructor(
                             "Sign-out could not finish. Check the account state and try again."
                     )
                 }
+            }
+        }
+    }
+
+    fun setAutoBackup(enabled: Boolean) {
+        if (!capabilities.canUseBackup || manual.value.signOutBusy) return
+        viewModelScope.launch {
+            val saved = autoBackup.setEnabled(enabled)
+            mutableManual.update {
+                it.copy(
+                    feedbackFailureReason = null,
+                    feedback =
+                        when {
+                            saved -> null
+                            enabled -> "Automatic backup could not be turned on. Try again."
+                            else ->
+                                "Automatic backup is off, but the choice is not saved yet. Free some storage and keep IronPath open."
+                        },
+                )
             }
         }
     }
