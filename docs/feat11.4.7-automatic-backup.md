@@ -53,7 +53,8 @@ tied to the account that gave it and ends at sign-out.
 ## Known limits
 
 - If an upload is cut off and the data then changes, the server keeps the old upload's slot
-  for up to 24 hours. The job keeps retrying past that. Removing this limit needs a rules
+  for up to 24 hours. The job keeps retrying past that. Manual
+  backup and sync also have to wait during that time. Removing this limit needs a rules
   change.
 - Android decides the exact time. Battery saving can delay a job.
 - The "stopped" message is on the Account & Backup screen only; there is no notification.

@@ -84,7 +84,10 @@ internal fun CloudManualBackupOverview(
             Text("REVIEW MANUAL SYNC")
         }
         Text(
-            "Review manual sync downloads the latest complete backup to compare changes. Only confirming the preview can merge, upload, or change training data on this device.",
+            if (manual.autoBackup.enabled)
+                "Review manual sync downloads the latest complete backup to compare changes. Only confirming the preview can merge or change training data on this device."
+            else
+                "Review manual sync downloads the latest complete backup to compare changes. Only confirming the preview can merge, upload, or change training data on this device.",
             style = MaterialTheme.typography.bodyMedium
         )
         Button(
@@ -219,7 +222,7 @@ private fun AutoBackupSetting(
         Text(
             when {
                 state.needsReview ->
-                    "Automatic backup stopped. Your latest changes are only on this device. Use Review manual sync to choose what to keep."
+                    "Automatic backup stopped. Your latest changes are only on this device. Refresh backup status, then use Review manual sync or Back up now."
                 state.enabled ->
                     "Finished workouts, plan changes and records upload in the background when you are online. Signing out turns this off."
                 state.canEnable ->

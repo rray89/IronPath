@@ -1101,6 +1101,13 @@ class CloudManualBackupCoordinatorTest {
     @Test
     fun automaticBackupNeverClaimsAProfileOrCrossesAccountsOrUndo() = runTest {
         val unclaimed = Fixture()
+        // Identical content and a matching generation leave the owner check as the only guard.
+        unclaimed.remote.current =
+            unclaimed.remote.artifact(BackupSnapshotCodec().encode(unclaimed.local.value.bundle))
+        unclaimed.local.value =
+            unclaimed.local.value.copy(
+                metadata = unclaimed.local.value.metadata.copy(lastObservedRemoteGeneration = 1)
+            )
         assertEquals(AutoBackupResult.NeedsReview, unclaimed.auto())
         assertNull(unclaimed.local.value.metadata.ownerUid)
         assertEquals(0, unclaimed.remote.publishes)
@@ -1144,6 +1151,8 @@ class CloudManualBackupCoordinatorTest {
             f.remote.failure = reason
             assertEquals(reason.name, result, f.auto())
             assertEquals(1L, f.local.value.metadata.lastCompleteLocalRevision)
+            if (reason == BackupFailureReason.ConcurrentRemoteChange)
+                assertEquals(BackupStatus.LocalChanges, f.subject.status.value)
             f.remote.failure = null
             assertEquals(AutoBackupResult.Done, f.auto())
         }

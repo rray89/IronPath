@@ -190,41 +190,46 @@ internal constructor(
      */
     override suspend fun backUpAutomatically(expected: AccountId): AutoBackupResult {
         var publishing = false
-        return locked(
-            AutoBackupResult.Retry,
-            { reason -> automaticResult(reason, publishing) },
-        ) {
-            // Publishing would silently invalidate the review on screen.
-            if (hasOpenPreview()) return@locked AutoBackupResult.Retry
-            val account = account()
-            if (account != expected) fail(BackupFailureReason.ReauthenticationRequired)
-            val captured = capture(account)
-            val metadata = captured.metadata
-            if (metadata.requiresLineageReviewAfterUndo)
-                fail(BackupFailureReason.ConcurrentRemoteChange)
-            if (metadata.localChangeRevision == metadata.lastCompleteLocalRevision)
-                return@locked AutoBackupResult.Done
-            if (metadata.ownerUid == null) fail(BackupFailureReason.OwnershipMismatch)
-            val observed = inspect(account)
-            val previous =
-                (observed as? RemoteBackupInspection.Complete)?.backup
-                    ?: fail(BackupFailureReason.ConcurrentRemoteChange)
-            val snapshot = codec.encode(captured.bundle)
-            // Our own upload may have finished without its receipt reaching this device.
-            val lostReceipt =
-                previous.generation > metadata.lastObservedRemoteGeneration &&
-                    previous.summary.sourceInstallationId == metadata.installationId &&
-                    previous.contentDigest == snapshot.contentDigest
-            if (previous.generation != metadata.lastObservedRemoteGeneration && !lostReceipt)
-                fail(BackupFailureReason.ConcurrentRemoteChange)
-            val total = snapshot.entityCounts.values.sumOf { it.toLong() }
-            val before = previous.summary.entityCounts.values.sumOf { it.toLong() }
-            if (total * 2 < before) fail(BackupFailureReason.DestructiveLocalChange)
-            status.value = BackupStatus.BackingUp
-            publishing = true
-            publishSnapshot(account, captured, snapshot, observed)
-            AutoBackupResult.Done
-        }
+        val result =
+            locked(
+                AutoBackupResult.Retry,
+                { reason -> automaticResult(reason, publishing) },
+            ) {
+                // Publishing would silently invalidate the review on screen.
+                if (hasOpenPreview()) return@locked AutoBackupResult.Retry
+                val account = account()
+                if (account != expected) fail(BackupFailureReason.ReauthenticationRequired)
+                val captured = capture(account)
+                val metadata = captured.metadata
+                if (metadata.requiresLineageReviewAfterUndo)
+                    fail(BackupFailureReason.ConcurrentRemoteChange)
+                if (metadata.localChangeRevision == metadata.lastCompleteLocalRevision)
+                    return@locked AutoBackupResult.Done
+                if (metadata.ownerUid == null) fail(BackupFailureReason.OwnershipMismatch)
+                val observed = inspect(account)
+                val previous =
+                    (observed as? RemoteBackupInspection.Complete)?.backup
+                        ?: fail(BackupFailureReason.ConcurrentRemoteChange)
+                val snapshot = codec.encode(captured.bundle)
+                // Our own upload may have finished without its receipt reaching this device.
+                val lostReceipt =
+                    previous.generation > metadata.lastObservedRemoteGeneration &&
+                        previous.summary.sourceInstallationId == metadata.installationId &&
+                        previous.contentDigest == snapshot.contentDigest
+                if (previous.generation != metadata.lastObservedRemoteGeneration && !lostReceipt)
+                    fail(BackupFailureReason.ConcurrentRemoteChange)
+                val total = snapshot.entityCounts.values.sumOf { it.toLong() }
+                val before = previous.summary.entityCounts.values.sumOf { it.toLong() }
+                if (total * 2 < before) fail(BackupFailureReason.DestructiveLocalChange)
+                status.value = BackupStatus.BackingUp
+                publishing = true
+                publishSnapshot(account, captured, snapshot, observed)
+                AutoBackupResult.Done
+            }
+        // The cloud version did not move, so there is nothing for a person to review yet.
+        if (publishing && result == AutoBackupResult.Retry)
+            status.compareAndSet(BackupStatus.ReviewRequired, BackupStatus.LocalChanges)
+        return result
     }
 
     private fun hasOpenPreview() =

@@ -15,9 +15,11 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.retryWhen
 
 /** A missing, unreadable or corrupt file always means "off". */
 @Singleton
@@ -36,20 +38,34 @@ internal constructor(scope: CoroutineScope, file: () -> File) : AutoBackupConsen
             produceFile = file,
         )
 
+    /** Withdrawing takes effect at once, even when the file cannot be written. */
+    private val withdrawn = MutableStateFlow(false)
+
     override val ownerUid: Flow<String?> =
         store.data
-            .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
-            .map { it[OWNER] }
+            .retryWhen { error, _ ->
+                (error is IOException).also {
+                    if (it) {
+                        emit(emptyPreferences())
+                        delay(READ_RETRY_MILLIS)
+                    }
+                }
+            }
+            .combine(withdrawn) { saved, withdrawn -> if (withdrawn) null else saved[OWNER] }
 
-    override suspend fun save(ownerUid: String?): Boolean =
-        try {
+    override suspend fun save(ownerUid: String?): Boolean {
+        if (ownerUid == null) withdrawn.value = true
+        return try {
             store.edit { if (ownerUid == null) it.remove(OWNER) else it[OWNER] = ownerUid }
+            if (ownerUid != null) withdrawn.value = false
             true
         } catch (_: IOException) {
             false
         }
+    }
 
     private companion object {
+        const val READ_RETRY_MILLIS = 5_000L
         val OWNER = stringPreferencesKey("opted_in_owner")
     }
 }

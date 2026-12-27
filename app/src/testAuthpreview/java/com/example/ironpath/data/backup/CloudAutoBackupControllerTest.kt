@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,6 +77,28 @@ class CloudAutoBackupControllerTest {
         f.signIn("owner")
         assertFalse(f.subject.state.first().enabled)
         assertEquals(0, f.queue.enqueued)
+    }
+
+    @Test
+    fun `a failed clear at sign-out is repeated until it is saved`() = test { f ->
+        f.subject.setEnabled(true)
+        f.consent.failures = 2
+        f.signIn(null)
+        assertEquals("owner", f.consent.ownerUid.value)
+        advanceTimeBy(61_000)
+        assertNull(f.consent.ownerUid.value)
+    }
+
+    @Test
+    fun `withdrawing takes effect even when the file cannot be written`() = runTest {
+        val directory = folder.newFolder()
+        val file = File(directory, "consent.preferences_pb")
+        val store = DataStoreAutoBackupConsentStore(backgroundScope) { file }
+        assertTrue(store.save("owner"))
+        // DataStore writes a sibling temporary file first; a directory there blocks the write.
+        File(directory, "consent.preferences_pb.tmp").mkdirs()
+        assertFalse(store.save(null))
+        assertNull(store.ownerUid.first())
     }
 
     @Test
@@ -206,7 +229,13 @@ class CloudAutoBackupControllerTest {
     private class Consent : AutoBackupConsentStore {
         override val ownerUid = MutableStateFlow<String?>(null)
 
+        var failures = 0
+
         override suspend fun save(ownerUid: String?): Boolean {
+            if (failures > 0) {
+                failures--
+                return false
+            }
             this.ownerUid.value = ownerUid
             return true
         }
