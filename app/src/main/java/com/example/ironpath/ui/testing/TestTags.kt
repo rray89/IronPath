@@ -43,6 +43,7 @@ object TestTags {
     const val HOME_LOADING = "home_loading"
     const val HOME_WEEK_COMPLETE = "home_week_complete"
     const val ACTIVE_LOADING = "active_loading"
+    const val ACTIVE_REST_TIMER = "active_rest_timer"
     const val ACTIVE_COMPLETE = "active_complete"
     const val ACTIVE_COMPLETE_CONFIRM = "active_complete_confirm"
     const val ACTIVE_COMPLETE_CANCEL = "active_complete_cancel"

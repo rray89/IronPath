@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,6 +69,7 @@ import com.example.ironpath.ui.components.weightNumberText
 import com.example.ironpath.ui.screens.WorkoutStartUiState
 import com.example.ironpath.ui.testing.TestTags
 import com.example.ironpath.ui.theme.IronPathTheme
+import com.example.ironpath.ui.theme.SurfaceContainerHigh
 import com.example.ironpath.ui.theme.SurfaceContainerLow
 
 // -- Production entry point --
@@ -83,6 +85,12 @@ fun ActiveScreen(
     val elapsed by viewModel.elapsedSeconds.collectAsStateWithLifecycle()
     val setSaveState by viewModel.setSaveState.collectAsStateWithLifecycle()
     val startState by viewModel.startState.collectAsStateWithLifecycle()
+    val rest by viewModel.rest.collectAsStateWithLifecycle()
+    val notificationPrompt =
+        rememberWorkoutNotificationPrompt(
+            sessionId = (uiState as? ActiveUiState.InSession)?.session?.id,
+            onTurnedOn = viewModel::onNotificationsTurnedOn,
+        )
 
     ActiveContent(
         uiState = uiState,
@@ -96,6 +104,10 @@ fun ActiveScreen(
         onFinishWorkout = { viewModel.finishWorkout(onWorkoutComplete) },
         modifier = modifier,
         setSaveState = setSaveState,
+        rest = rest,
+        onExtendRest = viewModel::extendRest,
+        onSkipRest = viewModel::skipRest,
+        notificationPrompt = notificationPrompt,
     )
 }
 
@@ -114,6 +126,10 @@ internal fun ActiveContent(
     modifier: Modifier = Modifier,
     startState: WorkoutStartUiState = WorkoutStartUiState(),
     setSaveState: SetSaveUiState = SetSaveUiState(),
+    rest: RestUiState? = null,
+    onExtendRest: () -> Unit = {},
+    onSkipRest: () -> Unit = {},
+    notificationPrompt: WorkoutNotificationPrompt? = null,
 ) {
     Column(modifier.fillMaxSize()) {
         startState.error?.let {
@@ -131,6 +147,10 @@ internal fun ActiveContent(
                 "Continue your existing workout. Your progress was kept.",
                 modifier = Modifier.padding(24.dp)
             )
+        }
+        // Outside the scrolling list, so it stays visible at a later exercise.
+        if (uiState is ActiveUiState.InSession && rest != null) {
+            RestTimerBar(rest.remainingSeconds, onExtendRest, onSkipRest)
         }
         Box(Modifier.weight(1f)) {
             when (uiState) {
@@ -162,6 +182,7 @@ internal fun ActiveContent(
                         onUpdateSet = onUpdateSet,
                         onAddSet = onAddSet,
                         onFinishWorkout = onFinishWorkout,
+                        notificationPrompt = notificationPrompt,
                         modifier = Modifier,
                     )
             }
@@ -307,6 +328,7 @@ private fun ActiveSessionState(
     onUpdateSet: (setId: String, field: SetField, edit: (SessionSet) -> SessionSet) -> Unit,
     onAddSet: (String, Int) -> Unit,
     onFinishWorkout: () -> Unit,
+    notificationPrompt: WorkoutNotificationPrompt?,
     modifier: Modifier = Modifier,
 ) {
     var confirmingFinish by rememberSaveable(session.id) { mutableStateOf(false) }
@@ -349,6 +371,11 @@ private fun ActiveSessionState(
 
         Spacer(Modifier.height(8.dp))
 
+        notificationPrompt?.let {
+            WorkoutNotificationRow(it)
+            Spacer(Modifier.height(16.dp))
+        }
+
         // Exercise list
         exercises.forEachIndexed { index, exercise ->
             val exerciseSets =
@@ -380,6 +407,79 @@ private fun ActiveSessionState(
         )
 
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun RestTimerBar(remainingSeconds: Long, onExtend: () -> Unit, onSkip: () -> Unit) {
+    // FlowRow moves the buttons below the time when large text leaves no room beside it.
+    FlowRow(
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(SurfaceContainerHigh)
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "REST ${formatRest(remainingSeconds)}",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier =
+                Modifier.testTag(TestTags.ACTIVE_REST_TIMER).semantics {
+                    contentDescription = restDescription(remainingSeconds)
+                },
+        )
+        Row {
+            TextButton(
+                onClick = onExtend,
+                modifier = Modifier.semantics { contentDescription = "Add 30 seconds of rest" },
+            ) {
+                Text("+30 S")
+            }
+            TextButton(
+                onClick = onSkip,
+                modifier = Modifier.semantics { contentDescription = "Skip rest" },
+            ) {
+                Text("SKIP")
+            }
+        }
+    }
+}
+
+private fun formatRest(seconds: Long): String = "%d:%02d".format(seconds / 60, seconds % 60)
+
+private fun restDescription(seconds: Long): String {
+    val minutes = seconds / 60
+    val rest = seconds % 60
+    return listOfNotNull(
+            "Rest",
+            "$minutes min".takeIf { minutes > 0 },
+            "$rest sec".takeIf { rest > 0 },
+            "left",
+        )
+        .joinToString(" ")
+}
+
+@Composable
+private fun WorkoutNotificationRow(prompt: WorkoutNotificationPrompt) {
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(SurfaceContainerLow, RoundedCornerShape(4.dp))
+                .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp),
+    ) {
+        Text(
+            text = "Show your next set and rest timer in a notification while you train.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        FlowRow {
+            TextButton(onClick = prompt.onAccept) {
+                Text(if (prompt.opensSettings) "OPEN SETTINGS" else "TURN ON")
+            }
+            TextButton(onClick = prompt.onDismiss) { Text("NOT NOW") }
+        }
     }
 }
 
