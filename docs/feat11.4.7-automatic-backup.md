@@ -67,16 +67,18 @@ observer, the opt-in store and the retry limit. A Compose test covers the switch
 and 200% font size. WorkManager itself is not covered by an automated test: the project's
 device tests run on the debug build, which does not contain it.
 
-### Device checks, pending
+### Device checks
 
-These need the configured `authpreview` build and a real account.
+These need the configured `authpreview` build and a real account. Checks 2 to 4 passed on a
+Seeker on 2026-12-27, along with restore, undo and manual sync.
 
-1. Before any backup, the switch is disabled. Confirm one manual backup, then turn it on.
-2. Finish a workout. Within a few minutes the latest cloud backup shows the new counts.
-3. Turn on airplane mode, finish a workout, and close the app from Recents. Reconnect without
-   opening the app; the backup should arrive.
-4. Edit a record several times quickly. The cloud should gain one or two backups, not one
-   for each edit.
-5. Sign out keeping data, change a record, then sign in. Nothing uploads and the switch is off.
-6. Back up from a second installation, then change data here. Automatic backup stops and the
-   screen asks for a manual sync review.
+| Check | Result |
+| --- | --- |
+| 1. Before any backup, the switch is disabled | Not run: the test account already had a backup |
+| 2. Finish a workout; the latest cloud backup shows the new counts | Passed, uploaded after 18 seconds |
+| 3. Change data offline, end the app process, reconnect without opening the app | Passed with a record edit, uploaded about 7 seconds after the network returned |
+| 4. Edit a record several times quickly | Passed, five edits made one upload |
+| 5. Sign out keeping data, change a record, then sign in; nothing uploads and the switch is off | Not run; covered by JVM tests |
+| 6. Back up from a second installation, then change data here; automatic backup stops for review | Not run; covered by JVM tests |
+
+Uploads during long standby, and between a restore and its undo, were not checked on a device.
