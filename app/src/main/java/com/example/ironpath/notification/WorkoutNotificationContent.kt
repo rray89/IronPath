@@ -34,7 +34,7 @@ internal fun workoutNotificationContent(
     if (timeout <= 0) return null
     val next = progress.nextSet
     val rest = progress.rest?.takeIf { it.remainingMillis(now) > 0 }
-    // The app may not run when the rest ends, so this text must also be true after it.
+    // An exact alarm can be refused, so this text must also be true after the rest ends.
     return WorkoutNotificationContent(
         sessionId = progress.sessionId,
         title =

@@ -41,7 +41,7 @@ constructor(
             refresh()
             val remaining = progress?.rest?.remainingMillis(timeProvider.epochMillis()) ?: 0L
             if (remaining > 0) {
-                // Best effort: Android can freeze the app here. The posted text allows for that.
+                // Android can freeze the app here. The presenter's alarm covers that.
                 delay(remaining)
                 refresh()
             }

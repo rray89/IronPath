@@ -9,7 +9,9 @@ import androidx.test.filters.SdkSuppress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -63,11 +65,33 @@ class AndroidWorkoutNotificationPresenterTest {
 
     @Test
     @SdkSuppress(minSdkVersion = 36)
-    fun android16_acceptsBothStatesAsLiveUpdates() {
+    fun android16Qpr1_acceptsBothStatesAsLiveUpdates() {
+        // Android 16.0 lacks this kind of request. It arrived in 16 QPR1 (API 36.1).
+        assumeTrue(Build.VERSION.SDK_INT_FULL >= API_36_1)
         val active = presenter.build(resting.copy(rest = null, chipText = "1/5"))
 
         assertTrue(presenter.build(resting).hasPromotableCharacteristics())
         assertTrue(active.hasPromotableCharacteristics())
         assertEquals("1/5", active.shortCriticalText)
+    }
+
+    @Test
+    fun liveUpdate_isRequestedOnEveryVersion() {
+        assertTrue(NotificationCompat.isRequestPromotedOngoing(presenter.build(resting)))
+    }
+
+    @Test
+    fun restEndAlarm_isSetForARest_andRemovedWithTheNotification() {
+        val inOneHour = System.currentTimeMillis() + 3_600_000L
+
+        presenter.scheduleRestEnd(RestCountdown("set-1", inOneHour))
+        assertNotNull(presenter.restEndIntentOrNull())
+
+        presenter.cancel()
+        assertNull(presenter.restEndIntentOrNull())
+    }
+
+    private companion object {
+        const val API_36_1 = 3_600_001
     }
 }

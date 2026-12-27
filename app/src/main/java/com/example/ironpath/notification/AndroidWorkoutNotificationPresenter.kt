@@ -1,6 +1,7 @@
 package com.example.ironpath.notification
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
@@ -22,6 +23,7 @@ class AndroidWorkoutNotificationPresenter
 @Inject
 constructor(@param:ApplicationContext private val context: Context) : WorkoutNotificationPresenter {
     private val manager = NotificationManagerCompat.from(context)
+    private val alarms = context.getSystemService(AlarmManager::class.java)
 
     override fun canPost(): Boolean = context.canShowNotifications()
 
@@ -50,9 +52,43 @@ constructor(@param:ApplicationContext private val context: Context) : WorkoutNot
                 .build()
         )
         manager.notify(NOTIFICATION_ID, build(content))
+        if (content.rest != null) scheduleRestEnd(content.rest) else cancelRestEnd()
     }
 
-    override fun cancel() = manager.cancel(NOTIFICATION_ID)
+    override fun cancel() {
+        cancelRestEnd()
+        manager.cancel(NOTIFICATION_ID)
+    }
+
+    /**
+     * Android freezes an app in the background, so only an alarm can replace the countdown on time.
+     * Without one the countdown would continue below zero.
+     */
+    internal fun scheduleRestEnd(rest: RestCountdown) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
+            return
+        }
+        alarms.setExactAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            rest.endsAt,
+            actionIntent(WorkoutNotificationReceiver.ACTION_REST_ENDED, rest.setId),
+        )
+    }
+
+    private fun cancelRestEnd() {
+        val pending = restEndIntentOrNull() ?: return
+        alarms.cancel(pending)
+        pending.cancel()
+    }
+
+    internal fun restEndIntentOrNull(): PendingIntent? =
+        PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, WorkoutNotificationReceiver::class.java)
+                .setAction(WorkoutNotificationReceiver.ACTION_REST_ENDED),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE,
+        )
 
     internal fun build(content: WorkoutNotificationContent): Notification {
         val builder =

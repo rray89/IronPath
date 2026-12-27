@@ -3,7 +3,15 @@
     xmlns:tools="http://schemas.android.com/tools" >
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Lets the workout notification ask to be a Live Update on Android 16. -->
+    <!-- Replace the notification's countdown when a rest ends, also while the app is frozen or
+         stopped. The first permission covers Android 12, the second Android 13 and later. -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.USE_EXACT_ALARM"
+        tools:ignore="ExactAlarm" />
+    <!-- Lets the workout notification ask to be a Live Update from Android 16 QPR1. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <application
