@@ -17,7 +17,8 @@ and edit the draft, and persists it only after a valid acceptance.
 - Review a rule draft with day moves/swaps, exercise edits/additions, removal/Undo and
   drag ordering; AI-assisted drafts use catalog-backed edits and final validation.
 - Accept only after review; accepted plans and active-session exercises stay locked.
-- Preview an accepted workout and run today's active session.
+- Preview an accepted workout, see drawings of its exercises, and run today's active session.
+- Rest between sets with a timer that also shows in a notification, as a Live Update from Android 16 QPR1.
 - Inspect completed workout logs, edit/delete manual records, and explicitly save a
   completed lift as a record with a read-only route back to its source.
 - Continue an existing workout without replacing its logged sets, then plan the next
@@ -57,6 +58,7 @@ boundaries.
 - Jetpack Compose with Material 3
 - Navigation Compose
 - Room local persistence
+- Coil for exercise drawings, with memory and disk caches
 - Dagger Hilt with constructor injection for owned production classes
 - Build-variant isolation for debug-only AI providers
 - ML Kit GenAI Prompt API for the optional on-device provider
@@ -104,16 +106,13 @@ The product history and future scope remain documented in the
 [V3](docs/ironpath-v3-prd.md), and [V4](docs/ironpath-v4-ai-planning-prd.md) PRDs.
 
 
-## Combined reliability candidate
+## Combined reliability work
 
-The integration branch combines the unmerged candidates [PR69](https://github.com/rray89/IronPath/pull/69),
-[PR70](https://github.com/rray89/IronPath/pull/70) and [PR71](https://github.com/rray89/IronPath/pull/71),
-plus restoration of V2 3.2/3.3 rule review. See the
-[combined review guide](docs/combined-review-candidate.md) for its sources, verification
-scope and concentrated product walkthrough. Technical tests do not establish BOSS
-product acceptance; the original PRs remain separate, open candidates.
+[PR69](https://github.com/rray89/IronPath/pull/69), [PR70](https://github.com/rray89/IronPath/pull/70),
+[PR71](https://github.com/rray89/IronPath/pull/71) and [PR72](https://github.com/rray89/IronPath/pull/72),
+which restores V2 3.2/3.3 rule review, are merged. The
+[combined review guide](docs/combined-review-candidate.md) was written before the merge and
+records the sources, verification scope and product walkthrough. Technical tests do not
+establish product acceptance.
 
-The Debug candidate retains main's account/backup demo behavior. It does not include
-the separate PR65–68 real cloud backup/sync/restore/deletion candidate chain. Existing
-authpreview identity behavior is preserved. Deletion-service implementation remains
-paused, and this candidate performs no real-provider inference or live cloud setup.
+Deletion of a real cloud account is not implemented; Debug has a demo only.

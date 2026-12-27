@@ -26,6 +26,7 @@ import com.example.ironpath.domain.planner.RuleExerciseRemoval
 import com.example.ironpath.domain.planner.RulePlanReviewEditor
 import com.example.ironpath.domain.planner.ValidatedPlanDraft
 import com.example.ironpath.domain.planner.ValidatedPlanDraftMapper
+import com.example.ironpath.domain.planner.canPlanNextWeek
 import com.example.ironpath.domain.planner.findNextUpcomingWorkout
 import com.example.ironpath.domain.planner.findWorkoutScheduledToday
 import com.example.ironpath.domain.planner.nextPlanningWeekStart
@@ -159,6 +160,9 @@ constructor(
                             nextWorkout =
                                 todayWorkout ?: snapshot.workouts.findNextUpcomingWorkout(today),
                             hasActiveSession = snapshot.hasActiveSession,
+                            canPlanNextWeek =
+                                !snapshot.hasActiveSession &&
+                                    snapshot.workouts.canPlanNextWeek(today),
                         )
                     }
                 }
@@ -174,11 +178,7 @@ constructor(
                 PlanSaveUiState(error = "Finish the active workout before planning the next week.")
             return true
         }
-        if (
-            snapshot.plan != null &&
-                (snapshot.workouts.isEmpty() ||
-                    snapshot.workouts.any { it.status.name != "Completed" })
-        )
+        if (snapshot.plan != null && !snapshot.workouts.canPlanNextWeek(timeProvider.today()))
             return true
         // Re-entering the same week leaves its rule draft and any save feedback intact.
         if (_generatedPlan.value?.plan?.startDate == targetWeekStart().toString()) return true
@@ -528,6 +528,7 @@ sealed interface PlanUiState {
         val todayWorkout: PlannedWorkout?,
         val nextWorkout: PlannedWorkout?,
         val hasActiveSession: Boolean,
+        val canPlanNextWeek: Boolean = false,
     ) : PlanUiState
 }
 

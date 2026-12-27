@@ -5,6 +5,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
@@ -21,13 +22,16 @@ import androidx.compose.ui.test.assertIsSelectable
 import androidx.compose.ui.test.assertIsToggleable
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -51,6 +55,7 @@ import com.example.ironpath.domain.planner.ExerciseDraft
 import com.example.ironpath.domain.planner.GeneratedPlan
 import com.example.ironpath.domain.planner.PlanDraft
 import com.example.ironpath.domain.planner.PlanValidationContext
+import com.example.ironpath.domain.planner.PlanWeek
 import com.example.ironpath.domain.planner.PlanningEngineType
 import com.example.ironpath.domain.planner.PlanningGoal
 import com.example.ironpath.domain.planner.PlanningIntake
@@ -64,6 +69,8 @@ import com.example.ironpath.domain.planner.trainingNotesForSharing
 import com.example.ironpath.ui.screens.WorkoutStartUiState
 import com.example.ironpath.ui.screens.active.ActiveContent
 import com.example.ironpath.ui.screens.active.ActiveUiState
+import com.example.ironpath.ui.screens.active.RestUiState
+import com.example.ironpath.ui.screens.active.WorkoutNotificationPrompt
 import com.example.ironpath.ui.screens.entry.EntryScreen
 import com.example.ironpath.ui.screens.history.AddRecordScreen
 import com.example.ironpath.ui.screens.history.HistoryContent
@@ -505,6 +512,91 @@ class AdaptiveLayoutTest {
     }
 
     @Test
+    fun activeSession_compactPortraitAt200Percent_keepsTableHeadersOnOneLine() {
+        setAdaptiveContent(COMPACT_PORTRAIT) { ActiveSessionContent() }
+
+        assertTableHeadersFit("SET", "KG", "REPS", "DONE")
+        composeRule.onNodeWithText("TARGET").assertDoesNotExist()
+        composeRule
+            .onNodeWithText("Target: 5 reps @\u00A0100\u00A0kg")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun activeSession_standardPortraitAt100Percent_keepsTargetInTheTable() {
+        setAdaptiveContent(STANDARD_PORTRAIT) { ActiveSessionContent() }
+
+        assertTableHeadersFit("SET", "TARGET", "KG", "REPS", "DONE")
+        composeRule.onNodeWithText("5 reps @\u00A0100\u00A0kg").assertIsDisplayed()
+    }
+
+    private fun assertTableHeadersFit(vararg headers: String) {
+        headers.forEach { header ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule
+                .onNodeWithText(header)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals("$header lines", 1, layout.lineCount)
+            // The other layout values describe only the part of the word that was laid out.
+            val textWidth = layout.multiParagraph.maxIntrinsicWidth
+            assertTrue(
+                "$header needs ${textWidth}px but has ${layout.size.width}px",
+                textWidth <= layout.size.width + TOUCH_TOLERANCE_PX,
+            )
+        }
+    }
+
+    @Test
+    fun finishConfirmation_compactLandscapeAt200Percent_keepsBothChoicesReachable() {
+        setAdaptiveContent(COMPACT_LANDSCAPE) { ActiveSessionContent() }
+        composeRule.onNodeWithTag(TestTags.ACTIVE_COMPLETE).performScrollTo().performClick()
+
+        listOf(TestTags.ACTIVE_COMPLETE_CONFIRM, TestTags.ACTIVE_COMPLETE_CANCEL).forEach { tag ->
+            composeRule
+                .onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHasClickAction()
+                .assertMinimumTouchTarget(tag)
+        }
+    }
+
+    @Test
+    fun activeRest_compactPortraitAt200Percent_keepsTimerPromptAndSetsReachable() {
+        setAdaptiveContent(COMPACT_PORTRAIT) { ActiveRestContent() }
+
+        assertActiveRestReachable()
+    }
+
+    @Test
+    fun activeRest_compactLandscapeAt200Percent_keepsTimerPromptAndSetsReachable() {
+        setAdaptiveContent(COMPACT_LANDSCAPE) { ActiveRestContent() }
+
+        assertActiveRestReachable()
+    }
+
+    private fun assertActiveRestReachable() {
+        composeRule.onNodeWithText("TURN ON").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("NOT NOW").performScrollTo().assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(TestTags.setReps(sessionSet.id))
+            .performScrollTo()
+            .assertIsDisplayed()
+        // The timer does not scroll away with the sets.
+        composeRule.onNodeWithText("REST 1:30").assertIsDisplayed()
+        listOf("Add 30 seconds of rest", "Skip rest").forEach { label ->
+            composeRule
+                .onNodeWithContentDescription(label)
+                .assertIsDisplayed()
+                .assertHasClickAction()
+                .assertMinimumTouchTarget(label)
+        }
+    }
+
+    @Test
     fun activeEmptyState_compactLandscapeAt200Percent_keepsPrimaryActionReachable() {
         setAdaptiveContent(COMPACT_LANDSCAPE) {
             ActiveContent(
@@ -513,7 +605,7 @@ class AdaptiveLayoutTest {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = {},
+                onUpdateSet = { _, _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )
@@ -554,8 +646,8 @@ class AdaptiveLayoutTest {
             HomeContent(
                 uiState =
                     HomeUiState.ActivePlan(
-                        plan = plan,
-                        workouts = listOf(workout),
+                        week = PlanWeek.Current,
+                        upcomingWorkouts = listOf(workout),
                         planned = 1,
                         completed = 0,
                         todayWorkout = workout,
@@ -578,6 +670,34 @@ class AdaptiveLayoutTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertHasClickAction()
+    }
+
+    @Test
+    fun homeMissedWorkout_compactPortraitAt200Percent_keepsNextWeekReachable() {
+        setAdaptiveContent(COMPACT_PORTRAIT) {
+            HomeContent(
+                uiState =
+                    HomeUiState.ActivePlan(
+                        week = PlanWeek.Past,
+                        upcomingWorkouts = emptyList(),
+                        planned = 1,
+                        completed = 0,
+                        todayWorkout = null,
+                        nextWorkout = null,
+                        hasActiveSession = false,
+                        canPlanNextWeek = true,
+                    ),
+                onNavigateToPlan = {},
+                onNavigateToActive = {},
+                onOpenWorkoutPreview = {},
+            )
+        }
+        composeRule
+            .onNodeWithText("PLAN NEXT WEEK")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertMinimumTouchTarget("Plan next week")
     }
 
     @Test
@@ -648,7 +768,8 @@ class AdaptiveLayoutTest {
                         ),
                         null,
                         null,
-                        false
+                        false,
+                        canPlanNextWeek = true
                     ),
                 selectedGoal = PlanningGoal.STRENGTH,
                 selectedDays = setOf(1),
@@ -752,6 +873,28 @@ class AdaptiveLayoutTest {
     }
 
     @Composable
+    private fun ActiveRestContent() {
+        ActiveContent(
+            uiState =
+                ActiveUiState.InSession(
+                    session = session,
+                    exercises = listOf(sessionExercise),
+                    sets = listOf(sessionSet),
+                ),
+            elapsedSeconds = 65,
+            nowMillis = { 1L },
+            onNavigateToPlan = {},
+            onStartSession = {},
+            onUpdateSet = { _, _, _ -> },
+            onAddSet = { _, _ -> },
+            onFinishWorkout = {},
+            rest = RestUiState("set", remainingSeconds = 90),
+            notificationPrompt =
+                WorkoutNotificationPrompt(opensSettings = false, onAccept = {}, onDismiss = {}),
+        )
+    }
+
+    @Composable
     private fun ActiveSessionContent() {
         ActiveContent(
             uiState =
@@ -764,7 +907,7 @@ class AdaptiveLayoutTest {
             nowMillis = { 1L },
             onNavigateToPlan = {},
             onStartSession = {},
-            onUpdateSet = {},
+            onUpdateSet = { _, _, _ -> },
             onAddSet = { _, _ -> },
             onFinishWorkout = {},
         )

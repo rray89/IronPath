@@ -4,12 +4,15 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -100,6 +103,8 @@ class IronPathNavigationTest {
 
     private lateinit var navController: TestNavHostController
 
+    private var openActiveRequested by mutableStateOf(false)
+
     @Before
     fun setUp() {
         hiltRule.inject()
@@ -134,6 +139,8 @@ class IronPathNavigationTest {
                             onAccountSignIn = onAccountSignInOverride ?: accountViewModel::signIn,
                             onAccountRetry = accountViewModel::refresh,
                             onAccountLeave = accountViewModel::leave,
+                            openActiveRequested = openActiveRequested,
+                            onOpenActiveHandled = { openActiveRequested = false },
                         )
                     }
                 }
@@ -300,6 +307,38 @@ class IronPathNavigationTest {
                 "Account Back Safety",
                 planDao.getWorkoutById("account-back-workout")?.title
             )
+        }
+    }
+
+    @Test
+    fun workoutNotificationTap_opensActiveOnce_andBackReturnsHome() {
+        enterApp()
+
+        composeRule.runOnUiThread { openActiveRequested = true }
+
+        waitForRoute(Route.ACTIVE)
+        composeRule.runOnIdle { assertFalse(openActiveRequested) }
+        assertSingleBackStackEntry(Route.ACTIVE)
+        Espresso.pressBack()
+        waitForRoute(Route.HOME)
+    }
+
+    @Test
+    fun workoutNotificationTap_doesNotInterruptAccountReviewOrOnboarding() {
+        composeRule.runOnUiThread { openActiveRequested = true }
+        composeRule.runOnIdle {
+            assertFalse(openActiveRequested)
+            assertEquals(Route.ENTRY, navController.currentDestination?.route)
+        }
+
+        enterApp()
+        composeRule.onNodeWithContentDescription("Menu").performClick()
+        composeRule.onNodeWithText("Back up your training data").performClick()
+        waitForRoute("account_backup")
+        composeRule.runOnUiThread { openActiveRequested = true }
+        composeRule.runOnIdle {
+            assertFalse(openActiveRequested)
+            assertEquals("account_backup", navController.currentDestination?.route)
         }
     }
 
@@ -688,7 +727,9 @@ class IronPathNavigationTest {
             .assertIsDisplayed()
             .assertIsSelected()
 
-        repeat(5) { composeRule.onNodeWithText("IRONPATH").performClick() }
+        val wordmark = composeRule.onNodeWithText("IRONPATH")
+        wordmark.assertIsDisplayed().assertHasClickAction().assertHeightIsAtLeast(48.dp)
+        repeat(5) { wordmark.performClick() }
         waitForRoute(Route.DEV_TOOLS)
         waitForBarsHidden()
 

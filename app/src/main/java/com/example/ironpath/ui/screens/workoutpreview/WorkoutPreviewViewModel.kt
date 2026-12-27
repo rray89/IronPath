@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.ironpath.data.local.entity.PlannedExercise
 import com.example.ironpath.data.local.entity.PlannedWorkout
 import com.example.ironpath.data.local.entity.WorkoutStatus
+import com.example.ironpath.data.media.ExerciseMedia
+import com.example.ironpath.data.media.ExerciseMediaCatalog
 import com.example.ironpath.data.repository.PlanRepository
 import com.example.ironpath.data.repository.SessionRepository
 import com.example.ironpath.domain.account.ProfileGenerationToken
@@ -33,6 +35,7 @@ constructor(
     private val sessionRepository: SessionRepository,
     private val startPlannedWorkout: StartPlannedWorkoutUseCase,
     private val timeProvider: TimeProvider,
+    private val exerciseMedia: ExerciseMediaCatalog,
     private val profileGenerationToken: ProfileGenerationToken? = null,
 ) : ViewModel() {
 
@@ -113,6 +116,12 @@ constructor(
                         exercises = exercises.sortedBy { it.orderIndex },
                         canStart = workout.isStartableToday(today) && activeSession == null,
                         hasActiveSession = activeSession != null,
+                        media =
+                            exercises
+                                .mapNotNull { exercise ->
+                                    exerciseMedia.find(exercise.name)?.let { exercise.id to it }
+                                }
+                                .toMap(),
                     )
                 }
                 .collect { _uiState.value = it }
@@ -136,5 +145,7 @@ sealed interface WorkoutPreviewUiState {
         val exercises: List<PlannedExercise>,
         val canStart: Boolean,
         val hasActiveSession: Boolean,
+        /** Pictures by planned exercise id. An exercise without one is absent. */
+        val media: Map<String, ExerciseMedia> = emptyMap(),
     ) : WorkoutPreviewUiState
 }

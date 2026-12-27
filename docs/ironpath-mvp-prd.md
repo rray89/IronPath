@@ -76,13 +76,17 @@ Supported Home states:
 - active saved plan exists, next workout not today -> show next workout summary / rest state
 - workout is today -> CTA to Start Session / Open Active
 - current week fully completed -> CTA to Plan for next week
+- no workout left today or later, with some missed -> show completed count and CTA to Plan for next week
+
+The summary heading names the week the plan covers (`This Week`, `Next Week`, `Upcoming Week` or `Past Week`).
+`Up Next` lists only workouts dated today or later. Missed workouts stay visible in Plan.
 
 ### Plan
 Plan owns the plan lifecycle:
 - no saved week -> Planner Setup
 - generated but not accepted -> Planner Review
 - accepted current week -> current-week state (return to Home; Plan shows summary/rest state, not review UI)
-- completed week -> Planner Setup for next week
+- completed week, or no workout left today or later -> Planner Setup for next week
 
 ### Active
 Active owns workout execution:
@@ -186,6 +190,7 @@ Exercise completion flexibility:
 - user may skip an exercise entirely
 - skipped exercises may remain with no completed sets
 - workout may still end even if some exercises or sets are incomplete
+- if any set is not logged, `Complete Workout` first asks for confirmation and shows how many sets are logged
 
 In-progress session rules:
 - only one in-progress session may exist at a time
@@ -275,9 +280,10 @@ This clarification supersedes the optional automatic completion rule above.
   Starting another workout does not silently delete or automatically finish it.
 - Preview and Active show busy and recoverable failure feedback for a start action.
   Only an upcoming workout scheduled today in the active accepted plan can start.
-- After completing the week, Home and Plan offer **Plan Next Week**, opening Setup
-  for the next full Monday–Sunday week. The new week is later than both today and
-  the previous accepted week.
+- When every workout is completed, or the remaining ones are missed (dated before
+  today), Home and Plan offer **Plan Next Week**, opening Setup for the next full
+  Monday–Sunday week. Missed workouts stay in the archived week as not completed.
+  The new week is later than both today and the previous accepted week.
 - Setup, generation and review keep the old accepted week and history intact.
   Canceling returns to the accepted week without archiving it.
 - Accepting the new plan archives the old plan and saves the complete replacement
@@ -287,5 +293,5 @@ This clarification supersedes the optional automatic completion rule above.
   the newly accepted plan. AI review retains its V4 validation/catalog path; the
   legacy rule-based review remains a separate path.
 
-BOSS has moved user testing to the final combined candidate. Automated validation
+The maintainer has moved user testing to the final combined candidate. Automated validation
 and independent code review do not count as that product acceptance.

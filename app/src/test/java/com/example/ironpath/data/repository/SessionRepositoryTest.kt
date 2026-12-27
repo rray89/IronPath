@@ -238,9 +238,16 @@ class SessionRepositoryTest {
     }
 
     @Test
-    fun `updateSet delegates to sessionDao`() = runTest {
-        repository.updateSet(sessionSet)
-        coVerify(exactly = 1) { sessionDao.updateSet(sessionSet) }
+    fun `updateSet applies the edit to the stored set and ignores a removed one`() = runTest {
+        val stored = sessionSet.copy(weightKg = 62.5, reps = null)
+        coEvery { sessionDao.getSet(stored.id) } returns stored
+        coEvery { sessionDao.getSet("gone") } returns null
+
+        repository.updateSet(stored.id) { it.copy(reps = 5) }
+        repository.updateSet("gone") { it.copy(reps = 5) }
+
+        coVerify(exactly = 1) { sessionDao.updateSet(any()) }
+        coVerify(exactly = 1) { sessionDao.updateSet(stored.copy(reps = 5)) }
     }
 
     @Test

@@ -108,6 +108,66 @@ class PlanNextWeekViewModelTest {
     }
 
     @Test
+    fun `missed workout opens setup and accepting replaces the old week`() = runTest {
+        // 2026-12-31 in the injected zone; the earlier workout was never started.
+        workouts.value =
+            listOf(
+                PlannedWorkout("missed", "old", 2, "2026-12-29", "Missed"),
+                PlannedWorkout("done", "old", 3, "2026-12-30", "Done", WorkoutStatus.Completed),
+            )
+        val model = vm()
+        model.planUiState.test {
+            mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+            val accepted = model.planUiState.value as PlanUiState.Accepted
+            assertTrue(accepted.canPlanNextWeek)
+            assertEquals(1, accepted.completed)
+            assertTrue(model.beginNextWeekPlanning())
+            mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+            assertEquals(PlanUiState.Setup, model.planUiState.value)
+            model.generatePlan(PlanningGoal.STRENGTH, setOf(1))
+            assertEquals("2027-01-04", model.generatedPlan.value!!.plan.startDate)
+            var acceptedCalls = 0
+            model.acceptPlan { acceptedCalls++ }
+            mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+            assertEquals(1, acceptedCalls)
+            coVerify(exactly = 1) { plans.createPlan(any(), any(), any(), any()) }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `workout still due today or later keeps the accepted week`() = runTest {
+        for (date in listOf("2026-12-31", "2027-01-02")) {
+            workouts.value =
+                listOf(
+                    PlannedWorkout("missed", "old", 2, "2026-12-29", "Missed"),
+                    PlannedWorkout("due", "old", 4, date, "Due"),
+                )
+            val model = vm()
+            model.planUiState.test {
+                mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+                assertTrue(model.beginNextWeekPlanning())
+                mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+                val accepted = model.planUiState.value as PlanUiState.Accepted
+                assertFalse(accepted.canPlanNextWeek)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `active training hides next week even when the rest of the week is over`() = runTest {
+        workouts.value = listOf(PlannedWorkout("missed", "old", 2, "2026-12-29", "Missed"))
+        session.value = ActiveSession("active", "missed", "Missed", 1, 1)
+        val model = vm()
+        model.planUiState.test {
+            mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+            assertFalse((model.planUiState.value as PlanUiState.Accepted).canPlanNextWeek)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `old setup intent cannot hide a different accepted plan after restore`() = runTest {
         val handle = SavedStateHandle(mapOf("next_week_setup_source" to "old"))
         activePlan.value = old.copy(id = "new", startDate = "2027-01-04", endDate = "2027-01-10")

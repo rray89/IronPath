@@ -15,5 +15,6 @@
         <!-- Includes make this an allowlist: transfer Room and the non-secret onboarding flag. -->
         <include domain="database" path="." />
         <include domain="sharedpref" path="ironpath_onboarding.xml" />
+        <include domain="file" path="datastore/ironpath_onboarding.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

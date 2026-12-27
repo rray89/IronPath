@@ -107,10 +107,31 @@ class PlanScreenTest {
                 listOf(mondayWorkout.copy(status = WorkoutStatus.Completed)),
                 null,
                 null,
-                false
+                false,
+                canPlanNextWeek = true
             ),
             onPlanNextWeek = { calls++ }
         )
+        composeRule.onNodeWithText("PLAN NEXT WEEK").performScrollTo().performClick()
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun missedWorkoutWithNothingLeft_offersNextWeekFromPlan() {
+        var calls = 0
+        setPlanContent(
+            PlanUiState.Accepted(
+                planned = 3,
+                completed = 2,
+                workouts = listOf(mondayWorkout),
+                todayWorkout = null,
+                nextWorkout = null,
+                hasActiveSession = false,
+                canPlanNextWeek = true,
+            ),
+            onPlanNextWeek = { calls++ },
+        )
+        composeRule.onNodeWithText("3 workouts planned · 2 completed").assertIsDisplayed()
         composeRule.onNodeWithText("PLAN NEXT WEEK").performScrollTo().performClick()
         assertEquals(1, calls)
     }
@@ -289,6 +310,7 @@ class PlanScreenTest {
             selectedDays = setOf(1, 5),
         )
 
+        composeRule.onNodeWithTag(TestTags.BRAND_MARK).assertIsDisplayed()
         composeRule
             .onNodeWithTag(TestTags.planGoal(PlanningGoal.HYPERTROPHY.slug))
             .assertIsSelected()
@@ -719,6 +741,40 @@ class PlanScreenTest {
         assertEquals(1, added!!.first)
         assertEquals(ExerciseCatalogIds.DUMBBELL_ROWS, added!!.second.catalogId)
         assertEquals(12.5, added!!.second.targetWeightKg, 0.0)
+    }
+
+    @Test
+    fun aiReview_outOfRangeValuesExplainWhyConfirmIsDisabled() {
+        setPlanContent(PlanUiState.AiReview(weightedPullUpReviewState()))
+        composeRule
+            .onNodeWithTag(TestTags.planAiExercise(1, ExerciseCatalogIds.WEIGHTED_PULL_UPS.value))
+            .performClick()
+        val list = composeRule.onNodeWithTag(TestTags.PLAN_AI_EDITOR_LIST)
+
+        listOf(
+                Triple(TestTags.PLAN_AI_EDITOR_SETS, listOf("7", "0", ""), "Enter 1–6 sets."),
+                Triple(TestTags.PLAN_AI_EDITOR_REPS, listOf("31", "0", ""), "Enter 1–30 reps."),
+                Triple(
+                    TestTags.PLAN_AI_EDITOR_WEIGHT,
+                    listOf("300.5", "0", ""),
+                    "Enter a load above 0 kg, up to 300 kg.",
+                ),
+            )
+            .forEach { (tag, invalidValues, message) ->
+                composeRule.onNodeWithText(message).assertDoesNotExist()
+                invalidValues.forEach { value ->
+                    list.performScrollToNode(hasTestTag(tag))
+                    composeRule.onNodeWithTag(tag).performTextReplacement(value)
+                    composeRule.onNodeWithText(message).assertIsDisplayed()
+                    list.performScrollToNode(hasTestTag(TestTags.PLAN_AI_EDITOR_CONFIRM))
+                    composeRule.onNodeWithTag(TestTags.PLAN_AI_EDITOR_CONFIRM).assertIsNotEnabled()
+                }
+                list.performScrollToNode(hasTestTag(tag))
+                composeRule.onNodeWithTag(tag).performTextReplacement("5")
+                composeRule.onNodeWithText(message).assertDoesNotExist()
+            }
+        list.performScrollToNode(hasTestTag(TestTags.PLAN_AI_EDITOR_CONFIRM))
+        composeRule.onNodeWithTag(TestTags.PLAN_AI_EDITOR_CONFIRM).assertIsEnabled()
     }
 
     @Test

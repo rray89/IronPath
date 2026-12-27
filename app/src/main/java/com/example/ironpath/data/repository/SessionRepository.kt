@@ -116,8 +116,17 @@ constructor(
     suspend fun insertSet(set: SessionSet, expectedProfileGeneration: Long? = null) =
         database.withProfileWrite(expectedProfileGeneration) { sessionDao.insertSet(set) }
 
-    suspend fun updateSet(set: SessionSet, expectedProfileGeneration: Long? = null) =
-        database.withProfileWrite(expectedProfileGeneration) { sessionDao.updateSet(set) }
+    /**
+     * Applies [edit] to the stored set, so changing one field never restores another's old value.
+     */
+    suspend fun updateSet(
+        setId: String,
+        expectedProfileGeneration: Long? = null,
+        edit: (SessionSet) -> SessionSet,
+    ) =
+        database.withProfileWrite(expectedProfileGeneration) {
+            sessionDao.getSet(setId)?.let { sessionDao.updateSet(edit(it)) }
+        }
 
     /**
      * Completes a session atomically: conditionally marks its planned workout complete, writes an

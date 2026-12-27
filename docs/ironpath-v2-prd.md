@@ -226,7 +226,7 @@ Same as v1: build the smallest version that looks intentional, works end-to-end,
 
 ## Records restoration candidate — 3.1 / feat8.1
 
-The restoration candidate restores the manual-record edit and confirmed-delete contract above using the current profile write fence and atomic included-data revision. Unchanged saves are accepted without changing revision. Logged records remain read-only, including when their source is unavailable. Technical verification and independent review do not represent product acceptance; BOSS reviews the final combined candidate. No schema change or completed-log mutation is introduced.
+The restoration candidate restores the manual-record edit and confirmed-delete contract above using the current profile write fence and atomic included-data revision. Unchanged saves are accepted without changing revision. Logged records remain read-only, including when their source is unavailable. Technical verification and independent review do not represent product acceptance; the maintainer reviews the final combined candidate. No schema change or completed-log mutation is introduced.
 
 
 ## V2 3.2 / 3.3 restoration candidate
@@ -247,5 +247,5 @@ Accepted plans and active sessions remain read-only; AI-assisted drafts retain t
 separate V4 catalog/validator policy. No Room schema change is introduced.
 
 This is an unmerged technical candidate. Combined automated evidence and the final
-BOSS product walkthrough belong to the integration PR; historical PR17/18 delivery
+maintainer product walkthrough belong to the integration PR; historical PR17/18 delivery
 does not establish acceptance of the restored candidate.

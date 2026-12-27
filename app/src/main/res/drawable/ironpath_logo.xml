@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="150dp"
+    android:height="96dp"
+    android:viewportWidth="930"
+    android:viewportHeight="600">
+    <group android:translateX="-168" android:translateY="-342">
+        <path android:fillColor="@color/ironpath_green" android:pathData="@string/ironpath_bar" />
+        <path android:fillColor="@color/white" android:pathData="@string/ironpath_plates" />
+
+        <!-- Outlined letters preserve the slant and counters at every system font scale. -->
+        <path
+            android:name="iron"
+            android:fillColor="@color/white"
+            android:fillType="evenOdd"
+            android:pathData="@string/ironpath_iron_letters" />
+        <path
+            android:name="path"
+            android:fillColor="@color/ironpath_green"
+            android:fillType="evenOdd"
+            android:pathData="@string/ironpath_path_letters" />
+    </group>
+</vector>

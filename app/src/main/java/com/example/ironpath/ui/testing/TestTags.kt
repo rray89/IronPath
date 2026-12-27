@@ -4,6 +4,7 @@ import java.util.Locale
 
 /** Stable semantics identifiers for fields and repeated rows whose visible text is ambiguous. */
 object TestTags {
+    const val BRAND_MARK = "brand_mark"
     const val APP_CONTENT = "app_content"
     const val ENTRY_GET_STARTED = "entry_get_started"
     const val ACCOUNT_PREVIEW_LONG_PRESS_RESTORE = "account_preview_long_press_restore"
@@ -42,7 +43,11 @@ object TestTags {
     const val HOME_LOADING = "home_loading"
     const val HOME_WEEK_COMPLETE = "home_week_complete"
     const val ACTIVE_LOADING = "active_loading"
+    const val ACTIVE_REST_TIMER = "active_rest_timer"
     const val ACTIVE_COMPLETE = "active_complete"
+    const val ACTIVE_COMPLETE_CONFIRM = "active_complete_confirm"
+    const val ACTIVE_COMPLETE_CANCEL = "active_complete_cancel"
+    const val EXERCISE_MEDIA_DIALOG = "exercise_media_dialog"
     const val WORKOUT_PREVIEW_LOADING = "workout_preview_loading"
 
     fun bottomNav(route: String) = "bottom_nav_$route"

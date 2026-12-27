@@ -389,6 +389,7 @@ class SemanticsContractTest {
         var signInCount = 0
         setThemedContent { EntryScreen(onGetStarted = {}, onSignIn = { signInCount++ }) }
 
+        composeRule.onNodeWithContentDescription("IronPath").assertIsDisplayed()
         composeRule.onNodeWithText("CONTINUE ON THIS DEVICE").assertHasClickAction()
         composeRule.onNodeWithText("SIGN IN WITH GOOGLE").assertHasClickAction()
         composeRule
@@ -586,7 +587,7 @@ class SemanticsContractTest {
                 nowMillis = { 1L },
                 onNavigateToPlan = {},
                 onStartSession = {},
-                onUpdateSet = {},
+                onUpdateSet = { _, _, _ -> },
                 onAddSet = { _, _ -> },
                 onFinishWorkout = {},
             )

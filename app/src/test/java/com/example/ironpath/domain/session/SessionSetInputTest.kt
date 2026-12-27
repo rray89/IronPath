@@ -45,6 +45,16 @@ class SessionSetInputTest {
     }
 
     @Test
+    fun `decimal weight accepts a point or comma and partial typing`() {
+        mapOf("62." to 62.0, "62.5" to 62.5, "62,5" to 62.5, ".5" to 0.5).forEach { (text, kg) ->
+            val result = SessionSetInput.withWeight(set(reps = 8), text, nowMillis)
+
+            assertEquals("Weight for $text", kg, result.weightKg ?: Double.NaN, 0.0)
+        }
+        assertNull(SessionSetInput.withWeight(set(reps = 8), "1,000.5", nowMillis).weightKg)
+    }
+
+    @Test
     fun `negative or non-finite weight is cleared and cannot complete a set`() {
         listOf("-0.1", "NaN", "Infinity", "-Infinity").forEach { weightText ->
             val result =

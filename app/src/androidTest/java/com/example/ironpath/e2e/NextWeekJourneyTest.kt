@@ -200,6 +200,45 @@ class NextWeekJourneyTest {
             }
     }
 
+    @Test
+    fun missedWorkout_canStillAcceptANewWeek_andKeepsTheOldWeekArchived() {
+        waitForTag(TestTags.ENTRY_GET_STARTED)
+        timeProvider.setInstant(Instant.parse("2026-12-31T19:00:00Z"))
+        val missed =
+            TestData.workout(id = "missed", scheduledDate = "2026-12-21", title = "Missed workout")
+        val completed =
+            TestData.workout(
+                id = "completed",
+                dayOfWeek = 3,
+                scheduledDate = "2026-12-23",
+                status = WorkoutStatus.Completed,
+            )
+        runBlocking {
+            database
+                .planDao()
+                .createPlanWithWorkouts(
+                    TestData.plan(startDate = "2026-12-21", endDate = "2026-12-27"),
+                    listOf(missed, completed),
+                    emptyList(),
+                )
+        }
+        composeRule.onNodeWithTag(TestTags.ENTRY_GET_STARTED).performScrollTo().performClick()
+
+        waitForText("PLAN NEXT WEEK")
+        composeRule.onNodeWithText("PLAN NEXT WEEK").performScrollTo().performClick()
+        waitForText("Primary Goal")
+        composeRule.onNodeWithTag(TestTags.planDay(1)).performScrollTo().performClick()
+        composeRule.onNodeWithTag(TestTags.PLAN_GENERATE).performScrollTo().performClick()
+        waitForText("WEEKLY PLAN")
+        composeRule.onNodeWithText("ACCEPT PLAN").performScrollTo().performClick()
+        waitForText("1 WORKOUTS PLANNED  •  0 COMPLETED")
+
+        runBlocking {
+            assertEquals("2027-01-04", database.planDao().getActivePlan()?.startDate)
+            assertEquals(listOf(missed, completed), database.planDao().getWorkoutsForPlan("plan-a"))
+        }
+    }
+
     private fun waitForText(text: String) {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()

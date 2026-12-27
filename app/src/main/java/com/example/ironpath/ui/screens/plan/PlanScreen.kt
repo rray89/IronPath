@@ -68,6 +68,7 @@ import com.example.ironpath.domain.planner.RuleExerciseRemoval
 import com.example.ironpath.domain.planner.TrainingExperience
 import com.example.ironpath.domain.planner.trainingNotesForSharing
 import com.example.ironpath.ui.components.GreenGradientButton
+import com.example.ironpath.ui.components.IronPathMark
 import com.example.ironpath.ui.screens.home.dayOfWeekAbbrev
 import com.example.ironpath.ui.testing.TestTags
 import com.example.ironpath.ui.theme.IronPathTheme
@@ -388,6 +389,7 @@ internal fun PlanContent(
                         todayWorkout = uiState.todayWorkout,
                         nextWorkout = uiState.nextWorkout,
                         hasActiveSession = uiState.hasActiveSession,
+                        canPlanNextWeek = uiState.canPlanNextWeek,
                         onStartWorkout = onStartWorkout,
                         onOpenWorkoutPreview = onOpenWorkoutPreview,
                         modifier = Modifier,
@@ -473,11 +475,19 @@ private fun PlanSetupScreen(
     ) {
         Spacer(Modifier.height(16.dp))
 
-        Text(
-            text = "Primary Goal",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Primary Goal",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            IronPathMark(Modifier.size(48.dp, 27.dp))
+        }
 
         Spacer(Modifier.height(12.dp))
 
@@ -947,6 +957,7 @@ private fun PlanAcceptedScreen(
     todayWorkout: PlannedWorkout?,
     nextWorkout: PlannedWorkout?,
     hasActiveSession: Boolean,
+    canPlanNextWeek: Boolean,
     onStartWorkout: () -> Unit,
     onOpenWorkoutPreview: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -993,7 +1004,7 @@ private fun PlanAcceptedScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            if (planned > 0 && completed == planned) {
+            if (canPlanNextWeek) {
                 Spacer(Modifier.height(24.dp))
                 GreenGradientButton(text = "Plan Next Week", onClick = onPlanNextWeek)
             }

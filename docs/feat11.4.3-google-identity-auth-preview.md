@@ -60,7 +60,7 @@ action is offered.
 
 ### Configured Google identity flow — accepted 2026-09-30
 
-BOSS confirmed all six steps passed on Seeker using a separately configured `authpreview` build from
+The maintainer confirmed all six steps passed on Seeker using a separately configured `authpreview` build from
 revision `d88803917cfc57695a1825904f58006220fc494b`. The installed APK SHA-256 was
 `f3f450d918bb926e45a72730f81985a86bf13a40b045b4a29145327882120cf7`. Configuration remained
 private outside the repository.

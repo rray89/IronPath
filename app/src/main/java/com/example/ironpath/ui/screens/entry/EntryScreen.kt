@@ -1,35 +1,32 @@
 package com.example.ironpath.ui.screens.entry
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.ironpath.R
 import com.example.ironpath.ui.components.GreenGradientButton
 import com.example.ironpath.ui.screens.accountbackup.ACCOUNT_EXPERIENCE_PREVIEW_ENABLED
 import com.example.ironpath.ui.screens.accountbackup.accountExperienceEntryContent
 import com.example.ironpath.ui.testing.TestTags
-import com.example.ironpath.ui.theme.AmbientGlow
-import com.example.ironpath.ui.theme.SurfaceContainerHigh
 
 @Composable
 fun EntryScreen(
@@ -42,17 +39,7 @@ fun EntryScreen(
     accountBusy: Boolean = false,
 ) {
     val previewContent = accountExperienceEntryContent.takeIf { accountExperiencePreviewEnabled }
-    Box(
-        modifier =
-            modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).drawBehind {
-                // Subtle ambient glow behind the logo area
-                drawCircle(
-                    color = AmbientGlow,
-                    radius = size.width * 0.6f,
-                    center = center.copy(y = size.height * 0.28f),
-                )
-            },
-    ) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Column(
             modifier =
                 Modifier.fillMaxSize()
@@ -62,39 +49,13 @@ fun EntryScreen(
         ) {
             Spacer(Modifier.height(48.dp))
 
-            // Logo icon in bracketed container
-            Box(
-                modifier =
-                    Modifier.size(100.dp)
-                        .background(
-                            color = SurfaceContainerHigh,
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .border(
-                            width = 1.5.dp,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                            shape = RoundedCornerShape(12.dp),
-                        ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.FitnessCenter,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-
-            Spacer(Modifier.height(24.dp))
-
-            // App name
-            Text(
-                text = "IRONPATH",
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+            Image(
+                painter = painterResource(R.drawable.ironpath_logo),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.width(208.dp).aspectRatio(150f / 96f),
             )
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(20.dp))
 
             // Tagline
             Text(

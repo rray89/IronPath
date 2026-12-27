@@ -2,7 +2,7 @@
 
 Status: combined backup + sync + restore candidate; human acceptance pending.
 
-BOSS authorized this bounded slice on October 2, 2026 and moved the human checkpoint
+The maintainer authorized this bounded slice on October 2, 2026 and moved the human checkpoint
 past the separately reviewed backup and sync candidates to the combined experience.
 The feature is stacked on `codex/feat11.4.5-cloud-sync`. Its earlier backup and sync
 dependencies stay frozen. This is not product acceptance, merge permission, or
@@ -87,7 +87,7 @@ contact live Firebase. Final evidence belongs in the PR: focused JVM tests, form
 lint, debug/release/authpreview assembly, JVM/core coverage, instrumentation compilation,
 Firebase software-emulator rules/transport tests and applicable cloud CI. Two fresh
 sequential independent reviews remain required. Local Android emulator and Seeker
-execution are deferred by BOSS; compilation is not device execution or human acceptance.
+execution are deferred by the maintainer; compilation is not device execution or human acceptance.
 
 ## Combined acceptance path
 

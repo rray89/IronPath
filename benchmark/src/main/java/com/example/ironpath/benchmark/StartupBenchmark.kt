@@ -21,7 +21,9 @@ class StartupBenchmark {
 
     @Test fun warmStartup() = measureStartup(StartupMode.WARM)
 
-    private fun measureStartup(startupMode: StartupMode) {
+    @Test fun returningHomeColdStartup() = measureStartup(StartupMode.COLD, returningHome = true)
+
+    private fun measureStartup(startupMode: StartupMode, returningHome: Boolean = false) {
         benchmarkRule.measureRepeated(
             packageName = TARGET_PACKAGE,
             metrics = listOf(StartupTimingMetric()),
@@ -29,12 +31,29 @@ class StartupBenchmark {
             startupMode = startupMode,
             iterations = 10,
             setupBlock = {
-                clearTargetAppData()
+                // WARM runs an unmeasured launch (iteration == null) before iteration 0.
+                // Clearing data between measured launches would kill that warmed process.
+                if (startupMode == StartupMode.COLD || iteration == null) {
+                    clearTargetAppData()
+                }
+                if (returningHome) {
+                    // Complete real onboarding outside the trace, preserving the empty local Home.
+                    startAppAndDismissEntry()
+                    device.requireObject(By.text("No workout plan yet"))
+                    // StartupMode.COLD kills the app after setup, retaining onboarding.
+                }
                 pressHome()
+                if (startupMode == StartupMode.WARM && iteration != null) {
+                    check(device.executeShellCommand("pidof $TARGET_PACKAGE").trim().isNotEmpty()) {
+                        "Expected the warmed app process before launching Entry"
+                    }
+                }
             },
         ) {
             startActivityAndWait()
-            device.requireObject(By.res(ENTRY_GET_STARTED))
+            val content =
+                if (returningHome) By.text("No workout plan yet") else By.res(ENTRY_GET_STARTED)
+            device.requireObject(content)
         }
     }
 }

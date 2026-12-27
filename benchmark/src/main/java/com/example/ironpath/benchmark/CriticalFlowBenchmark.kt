@@ -94,8 +94,7 @@ class CriticalFlowBenchmark {
                 device.dismissKeyboardWithoutNavigating(repsField, "8")
             }
 
-            device.scrollUntilFound(By.res(ACTIVE_COMPLETE))
-            device.clickAndAwaitGone(By.res(ACTIVE_COMPLETE))
+            device.completePartialWorkout()
             device.requireObject(By.text("Week complete!"))
         }
     }

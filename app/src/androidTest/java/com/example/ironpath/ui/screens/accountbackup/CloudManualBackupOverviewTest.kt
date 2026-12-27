@@ -38,6 +38,52 @@ class CloudManualBackupOverviewTest {
     private var undos = 0
 
     @Test
+    fun automaticBackupSwitchHasLabelStateAndStopNoticeAtLargeFont() {
+        val auto = mutableStateOf(AutoBackupState())
+        composeRule.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.ForcedSize(DpSize(320.dp, 640.dp)) then
+                    DeviceConfigurationOverride.FontScale(2f)
+            ) {
+                IronPathTheme {
+                    Surface {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            CloudManualBackupOverview(
+                                ManualBackupUiState(autoBackup = auto.value),
+                                backupAvailable = true,
+                                onBackup = {},
+                                onRefresh = {},
+                                onSync = {},
+                                onAutoBackupChange = { auto.value = auto.value.copy(enabled = it) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val switch = composeRule.onNodeWithText("Back up automatically")
+        switch.assertDoesNotExist()
+        composeRule.runOnIdle { auto.value = AutoBackupState(supported = true) }
+        switch.performScrollTo().assertIsDisplayed().assertIsOff().assertIsNotEnabled()
+        composeRule
+            .onNodeWithText("Complete one manual backup first.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.runOnIdle { auto.value = auto.value.copy(canEnable = true) }
+        switch
+            .performScrollTo()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+            .assertIsOn()
+        composeRule.runOnIdle { auto.value = auto.value.copy(needsReview = true) }
+        composeRule
+            .onNodeWithText("Automatic backup stopped.", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun cloudRestoreHasAccurateSourceCopyUncheckedDiscardAndHoldConfirmationAtLargeFont() {
         val ui =
             mutableStateOf(

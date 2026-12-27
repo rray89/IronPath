@@ -1,8 +1,8 @@
 # IronPath v5 Menu, Account, and Backup PRD
 
 Date: 2026-07-26
-Last updated: 2026-09-29
-Status: Feat11.3 Experience Direction merged in PR #53; feat11.3.1 First Usable Slice accepted by BOSS on September 18, 2026 (RRA-59, PR #55); feat11.3.3 functional First Usable Slice accepted by BOSS on September 24, 2026 (RRA-63); feat11.4.1 account choices and explicit sign-out accepted by BOSS on September 29, 2026 (RRA-64, PR #59)
+Last updated: 2026-12-19
+Status: Feat11.3 Experience Direction merged in PR #53; feat11.3.1 First Usable Slice accepted by the maintainer on September 18, 2026 (RRA-59, PR #55); feat11.3.3 functional First Usable Slice accepted by the maintainer on September 24, 2026 (RRA-63); feat11.4.1 account choices and explicit sign-out accepted by the maintainer on September 29, 2026 (RRA-64, PR #59)
 
 ## Purpose
 
@@ -179,14 +179,14 @@ V5 does not include:
 
 ### Feat11.3 approved Experience Direction
 
-BOSS accepted the interactive checkpoint on Seeker on September 17, 2026, after
+The maintainer accepted the interactive checkpoint on Seeker on September 17, 2026, after
 reviewing the fixture journey, confirming the restore-feedback fix, and checking
 exclusive conflict selection and return navigation. Restore feedback shows only the
 latest result: a short-press hint and a completed-preview notice never appear together.
 This is product acceptance of the debug-only Experience Direction, not delivery of
 real authentication, backup, sync, restore, or undo. The subsequent bounded slice,
 `feat11.3.1`, adds the account shell and persisted account/data-choice state with
-deterministic credentials. BOSS accepted that First Usable Slice on September 18,
+deterministic credentials. The maintainer accepted that First Usable Slice on September 18,
 2026, under RRA-59.
 
 The approved checkpoint is intentionally fixture-backed and debug-only. It makes no
@@ -233,7 +233,7 @@ are deferred beyond the V5 manual account/backup release.
 
 #### First Usable Slice review packet
 
-BOSS accepted the debug build on Seeker on September 18, 2026, after the
+The maintainer accepted the debug build on Seeker on September 18, 2026, after the
 following review path and separate checks of toolbar and Android system Back.
 Acceptance covers the persisted demo account, cancellation, restart recovery and
 return navigation. It does not claim live authentication or manual data transfer.
@@ -260,12 +260,12 @@ cancels sign-in; post-acceptance Back preserves the authenticated session.
 
 ### Feat11.3.2 implementation contract
 
-BOSS authorized the next manual backup/sync slice on September 18, 2026. The accepted
+The maintainer authorized the next manual backup/sync slice on September 18, 2026. The accepted
 Experience Direction remains the interaction baseline. This slice gets its own First
 Usable Slice review before merge; physical acceptance may wait until the next day if
 the Seeker lock screen prevents testing. Code and automated verification may continue.
 
-BOSS completed and accepted the six-step Seeker functional walkthrough on September
+The maintainer completed and accepted the six-step Seeker functional walkthrough on September
 24, 2026, including manual sync and restart persistence. Account & Backup usability
 refinement is a low-priority follow-up (RRA-62); functional delivery remains the
 priority. This acceptance does not waive technical review, CI or the merge gate.
@@ -298,9 +298,9 @@ background work, sign-out/deletion controls, live credentials or billing configu
 
 ### Feat11.4.5 real manual-sync implementation contract
 
-BOSS authorized real manual sync on October 2, 2026 and moved the human checkpoint
+The maintainer authorized real manual sync on October 2, 2026 and moved the human checkpoint
 to a combined usable backup + sync candidate. On November 19, 2026 the coordinator
-reported BOSS's manual acceptance and merge of PR65 backup, and authorized updating
+reported the maintainer's manual acceptance and merge of PR65 backup, and authorized updating
 PR66 onto main for real manual-sync testing. Sync acceptance and merge remain separate.
 
 - Authpreview reuses the accepted manual-sync comparison and explicit conflict
@@ -321,7 +321,7 @@ in [feat11.4.5-firestore-manual-sync.md](feat11.4.5-firestore-manual-sync.md).
 
 ### Feat11.4.6 real whole-backup restore and one undo
 
-BOSS authorized the next bounded restore slice on October 2, 2026 and moved the human
+The maintainer authorized the next bounded restore slice on October 2, 2026 and moved the human
 checkpoint to the combined backup + sync + restore candidate. The preceding backup
 and sync PRs remain frozen dependencies; this authorization is not product acceptance
 or merge approval.
@@ -346,6 +346,30 @@ or merge approval.
 The combined candidate's review path and verification boundaries are in
 [feat11.4.6-real-cloud-restore.md](feat11.4.6-real-cloud-restore.md). Human acceptance
 remains pending.
+
+### Feat11.4.7 opt-in automatic backup
+
+The maintainer chose on December 27, 2026 to upload after a workout finishes, not after
+each set, and not to change Firebase. This section replaces the earlier rules that every
+upload needs its own confirmation and that no background work exists, for this case only.
+
+- One switch in Account & Backup, off by default, is a standing opt-in. It is offered only
+  to a signed-in owner whose profile already has one confirmed complete backup, so it
+  never claims a profile or creates the first backup.
+- While it is on, a finished workout, plan change or record change uploads in the
+  background when the device is online. A workout in progress stays on the device.
+- The opt-in belongs to one account on one device. Signing out ends it, so signing in
+  still uploads nothing. It is not transferred to another device.
+- Automatic backup only uploads. It never merges, restores or changes training data on the
+  device. It stops and asks for a manual review when the cloud holds a version this device
+  has not reviewed, when the data shrank by more than half, after an undo, or when the
+  account or access is wrong.
+- Temporary failures retry with increasing waits, up to a limit.
+- It uses the existing snapshot format, Firestore rules and retention unchanged. It exists
+  only in the authpreview build; debug and release stay inert.
+
+Design and verification are in
+[feat11.4.7-automatic-backup.md](feat11.4.7-automatic-backup.md).
 
 ### Free-tier enforcement
 
@@ -445,6 +469,10 @@ This screen is explanatory, not a provider selector.
 ### Interaction and navigation rules
 
 - The hamburger opens a Material 3 modal navigation drawer.
+- The four primary tabs show the white and green italic IronPath wordmark beside the
+  menu. Secondary pages keep their own titles and back arrows. Use the matching
+  barbell on Plan setup, Active without a plan or on a rest day, and the empty History
+  log. Keep the mark decorative and preserve the existing controls.
 - System back and scrim tap close the drawer before leaving the current destination.
 - Selecting a drawer destination closes the drawer and performs single-top navigation.
 - Back from Manual, AI & Privacy, About, or Account & Backup returns to the previous
@@ -471,6 +499,35 @@ This screen is explanatory, not a provider selector.
 ## Feature 2: Onboarding and optional Google account
 
 ### Startup behavior
+
+**High priority · Cold start with AndroidX SplashScreen (feat11.1.1)**
+
+**Home handoff (feat11.1.3)**
+
+Use the rising green bar with white plates on a dark background for the
+launcher icon. Keep it recognizable under round and themed icon masks.
+The system splash and Entry pair the same mark with the italic wordmark
+(white IRON, green PATH). Entry exposes the brand name once to screen readers.
+
+On the first MainActivity launch in a process, keep the AndroidX system splash
+with the full IronPath logo on the dark surface for at least one second
+from activity creation. Run startup checks and local data loading concurrently
+with this display interval. Never add the interval to the end of loading or
+repeat it on warm launches, recreation, navigation or retry.
+
+Entry remains interactive onboarding. Returning users go directly to the first
+committed Home content (no plan, active plan or completed week). Wait for the
+existing Home state only after profile verification and only for Home. Entry,
+recovery and restored non-Home screens must not depend on Home data. Do not
+add a splash activity or route.
+
+At two seconds from activity creation, allow drawing even if still waiting.
+Show “Opening IronPath” during startup checks or “Loading workouts…” on a slow
+Home, without a spinner. Continue loading. A timeout never completes onboarding,
+bypasses verification, chooses a route or reports content ready. Keep edge-to-edge.
+For new launches into Entry, Home or recovery, report fully drawn when usable
+content is committed for display, including the empty Home state. Exclude
+saved-state restoration from this signal because other tabs load independently.
 
 V5 persists whether onboarding has completed:
 
@@ -549,7 +606,7 @@ session. Only explicit sign-out clears it during ordinary navigation.
 
 #### Approved Feat11.4.1 account-choice correction — September 25, 2026
 
-BOSS approved separating successful demo sign-in from the decision to associate local
+The maintainer approved separating successful demo sign-in from the decision to associate local
 training data. The deterministic demo adapter remains debug-only and contacts no live
 Google or cloud service.
 
@@ -720,6 +777,8 @@ are ordinary authenticated Firestore documents within the Spark quota.
 
 ### First-release manual operations
 
+Feat11.4.7 later added one opt-in exception to this section: automatic backup.
+
 The V5 manual account/backup release, implemented across `feat11.3.1`–`feat11.3.3`,
 performs remote work only after one of these explicit user actions and its applicable
 preview/confirmation:
@@ -859,14 +918,14 @@ current lineage. An unowned profile or an unobserved newer remote generation may
 
 #### Functional acceptance checkpoint — September 24, 2026
 
-BOSS accepted the functional First Usable Slice after confirming that restore removed
+The maintainer accepted the functional First Usable Slice after confirming that restore removed
 the newly added record B, one undo brought B back, the account reported `Local changes`,
 and Home and History showed records A and B. The walkthrough used the accepted local
 demo adapter; it does not establish live Google or Firebase backup.
 
 The later presentation-only change colors Restore and Undo hold guidance with the theme
 error color. Its isolated API 29 Compose screen test passed 15/15, and the theme error
-color `#CF6679` has 5.36:1 contrast on the review surface `#0E0E0E`. BOSS waived a
+color `#CF6679` has 5.36:1 contrast on the review surface `#0E0E0E`. The maintainer waived a
 personal retest of this polish. Affected code review and PR CI remain required before
 merge.
 
@@ -918,9 +977,8 @@ can never inherit or upload that retained data without an explicit destructive
 replacement choice.
 
 Installation and ownership identifiers are app-generated. IronPath does not use IMEI,
-Android ID, advertising ID, or another hardware identifier. Onboarding completion may
-use a second Room app-metadata row; no cross-store transaction is relied upon for
-ownership or backup lineage.
+Android ID, advertising ID, or another hardware identifier. Onboarding completion lives in Preferences DataStore.
+Ownership and backup lineage remain in Room and require no cross-store transaction.
 
 Every full local reset, DevTools reset, and `Remove data from this device` uses one
 repository transaction that clears workout data and account-backup metadata together.
@@ -1056,8 +1114,11 @@ V5 replaces the template Android backup files with an explicit policy:
   credential, API-key, debug, and provider state from both. Workout data therefore
   does not survive Android device transfer on API 29–30; this is an accepted V5
   limitation.
-- If DataStore is later introduced, both rule files explicitly cover
-  `domain="file" path="datastore/"`; V5 does not rely on an empty template rule.
+- The file and shared preference exclusions cover both onboarding formats on
+  Android 11 and lower and in Android 12+ cloud backup. Android 12+ device
+  transfer keeps the database and `ironpath_onboarding.xml` entries and adds
+  only `files/datastore/ironpath_onboarding.preferences_pb`. Other files stay
+  outside the allowlist. Cross-version transfer is unverified.
 - Credentials, account tokens, API keys, debug state, and the no-backup installation
   sentinel are never transferred. A transferred Room installation ID is invalidated
   and rotated through the sentinel rule in Local ownership metadata.
@@ -1115,6 +1176,11 @@ The Entry, Manual, AI & Privacy, and Account & Backup copy must match this polic
 1. `feat11: add V5 Menu, Account, and Backup PRD`
 2. `feat11.1: add navigation drawer, Manual, privacy surfaces, onboarding persistence,
    and explicit Android backup rules`
+   - **High priority for cold start** — `feat11.1.2` migrates only the Boolean
+     `onboarding_completed` from `ironpath_onboarding` to Jetpack Preferences
+     DataStore before routing. A migrated true opens Home. Fresh installs and
+     successful DevTools resets open Entry. Read errors keep the existing retry
+     screen and failed writes must report failure.
 3. `feat11.2: add account and backup contracts, the Room v2→v3 metadata migration,
    revisioned/chunked export and restore, Firestore emulator, and tested Security Rules
    behind a disabled account surface`
@@ -1327,8 +1393,8 @@ revision changes may merge after preview; same-record conflicts require an expli
 local or cloud outcome; restore applies a whole validated backup after long press; and
 exactly one pre-restore local snapshot supports one undo.
 
-Automatic/background backup and sync, cadence and scheduling, granular per-record
-conflict editing, sign-out/account-deletion lifecycle hardening, production Firebase
+Feat11.4.7 later added opt-in automatic backup. Automatic merging of cloud changes,
+uploading a workout in progress, granular per-record conflict editing, sign-out/account-deletion lifecycle hardening, production Firebase
 activation, larger-history support, and richer multi-device behavior remain deferred.
 They may not weaken the no-silent-overwrite, atomic-restore, ownership, privacy, or
 Spark-budget limits in this PRD.

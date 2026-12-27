@@ -52,8 +52,7 @@ class BaselineProfileGenerator {
             device.replaceNumberField(ACTIVE_FIRST_WEIGHT_FIELD, "100")
             device.replaceNumberField(ACTIVE_FIRST_REPS_FIELD, "8")
             device.dismissKeyboardWithoutNavigating(ACTIVE_FIRST_REPS_FIELD, "8")
-            device.scrollUntilFound(By.res(ACTIVE_COMPLETE))
-            device.clickAndAwaitGone(By.res(ACTIVE_COMPLETE))
+            device.completePartialWorkout()
             device.requireObject(By.text("Week complete!"))
         }
 }

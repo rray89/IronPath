@@ -280,6 +280,7 @@ baselineProfile {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
@@ -291,7 +292,13 @@ dependencies {
     implementation(libs.androidx.compose.material.icons)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.profileinstaller)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
+    implementation(libs.coil.network.okhttp)
+    // Coil asks for an older OkHttp. Use the same version in every build type.
+    implementation(libs.okhttp)
     implementation(libs.mlkit.genai.prompt)
+    implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     // Room 2.8.4 migration bundles use the kotlinx.serialization 1.8.1 GeneratedSerializer ABI.
@@ -316,8 +323,8 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4.accessibility)
     androidTestImplementation(libs.hilt.android.testing)
+    androidTestImplementation(libs.coil.test)
     kspAndroidTest(libs.hilt.android.compiler)
-    debugImplementation(libs.okhttp)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     add("authpreviewImplementation", platform(libs.firebase.bom))
@@ -325,6 +332,7 @@ dependencies {
     add("authpreviewImplementation", libs.androidx.credentials)
     add("authpreviewImplementation", libs.androidx.credentials.play.services.auth)
     add("authpreviewImplementation", libs.googleid)
+    add("authpreviewImplementation", libs.androidx.work.runtime)
     add("authpreviewImplementation", libs.kotlinx.coroutines.play.services)
     baselineProfile(project(":benchmark"))
 }
