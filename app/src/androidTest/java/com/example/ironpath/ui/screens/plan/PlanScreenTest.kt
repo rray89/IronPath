@@ -5,6 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -43,6 +47,7 @@ import com.example.ironpath.domain.planner.PlanViolationCode
 import com.example.ironpath.domain.planner.PlanningEngineType
 import com.example.ironpath.domain.planner.PlanningFailure
 import com.example.ironpath.domain.planner.PlanningGoal
+import com.example.ironpath.domain.planner.PlanningProgress
 import com.example.ironpath.domain.planner.PlanningProviderMetadata
 import com.example.ironpath.domain.planner.RemoteFailureKind
 import com.example.ironpath.domain.planner.RemotePlanningExperimentState
@@ -526,6 +531,39 @@ class PlanScreenTest {
             aiGenerationState = AiGenerationUiState.Generating(1),
         )
         composeRule.onNodeWithTag(TestTags.PLAN_AI_GENERATING).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun setup_announcesStreamingProgressAndKeepsCancel() {
+        var cancelled = 0
+        var progress by mutableStateOf<PlanningProgress>(PlanningProgress.Waiting)
+        composeRule.setContent {
+            AiGenerationStatus(
+                state = AiGenerationUiState.Generating(1, progress),
+                onCancel = { cancelled++ },
+                onClear = {},
+            )
+        }
+        listOf(
+                PlanningProgress.Waiting to "Waiting for the provider",
+                PlanningProgress.Receiving(0) to "Receiving your draft",
+                PlanningProgress.Receiving(1) to "1 workout received",
+                PlanningProgress.Receiving(3) to "3 workouts received",
+            )
+            .forEach { (next, text) ->
+                composeRule.runOnIdle { progress = next }
+                composeRule
+                    .onNodeWithText(text)
+                    .assertIsDisplayed()
+                    .assert(
+                        SemanticsMatcher.expectValue(
+                            SemanticsProperties.LiveRegion,
+                            LiveRegionMode.Polite
+                        )
+                    )
+            }
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertEquals(1, cancelled)
     }
 
     @Test

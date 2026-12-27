@@ -1,6 +1,7 @@
 package com.example.ironpath.data.ai
 
 import com.example.ironpath.domain.planner.OnDeviceModelPrompt
+import com.example.ironpath.domain.planner.PlanningProgress
 import com.example.ironpath.domain.planner.PlanningTokenUsage
 import com.example.ironpath.domain.planner.RemotePlanningRoute
 import com.example.ironpath.domain.planner.RemotePlanningTransport
@@ -26,27 +27,32 @@ constructor(private val httpClient: RemoteHttpClient) : RemotePlanningTransport 
     override suspend fun generate(
         apiKey: String,
         prompt: OnDeviceModelPrompt,
-        optionId: String
+        optionId: String,
+        onProgress: (PlanningProgress) -> Unit,
     ): RemotePlanningTransportResult =
-        chatCompletion(
-            httpClient,
-            "https://api.deepseek.com/chat/completions",
-            apiKey,
-            buildJsonObject {
-                put("model", RemotePlanningRoute.DEEPSEEK.model)
-                put("stream", false)
-                put("max_tokens", MAX_OUTPUT_TOKENS)
-                put("thinking", buildJsonObject { put("type", "disabled") })
-                put("response_format", buildJsonObject { put("type", "json_object") })
-                // DeepSeek JSON mode requires an explicit JSON instruction and output structure.
-                put(
-                    "messages",
-                    messages(
-                        prompt,
-                        "\nReturn only a JSON object matching this schema: ${RemotePlanJsonCodec.responseSchema()}"
-                    )
-                )
-            }
+        streamChatCompletion(
+            httpClient.stream(
+                "https://api.deepseek.com/chat/completions",
+                chatHeaders(apiKey),
+                buildJsonObject {
+                        put("model", RemotePlanningRoute.DEEPSEEK.model)
+                        put("stream", true)
+                        put("max_tokens", MAX_OUTPUT_TOKENS)
+                        put("thinking", buildJsonObject { put("type", "disabled") })
+                        put("response_format", buildJsonObject { put("type", "json_object") })
+                        // DeepSeek JSON mode requires an explicit JSON instruction and output
+                        // structure.
+                        put(
+                            "messages",
+                            messages(
+                                prompt,
+                                "\nReturn only a JSON object matching this schema: ${RemotePlanJsonCodec.responseSchema()}"
+                            )
+                        )
+                    }
+                    .toString(),
+            ),
+            onProgress,
         )
 }
 
@@ -57,7 +63,8 @@ constructor(private val httpClient: RemoteHttpClient) : RemotePlanningTransport 
     override suspend fun generate(
         apiKey: String,
         prompt: OnDeviceModelPrompt,
-        optionId: String
+        optionId: String,
+        onProgress: (PlanningProgress) -> Unit,
     ): RemotePlanningTransportResult {
         val route = RemotePlanningRoute.fromId(optionId)
         if (
@@ -140,13 +147,15 @@ constructor(
     override suspend fun generate(
         apiKey: String,
         prompt: OnDeviceModelPrompt,
-        optionId: String
+        optionId: String,
+        onProgress: (PlanningProgress) -> Unit,
     ): RemotePlanningTransportResult =
         when (RemotePlanningRoute.fromId(optionId)) {
-            RemotePlanningRoute.GEMINI -> gemini.generate(apiKey, prompt, optionId)
-            RemotePlanningRoute.DEEPSEEK -> deepSeek.generate(apiKey, prompt, optionId)
+            RemotePlanningRoute.GEMINI -> gemini.generate(apiKey, prompt, optionId, onProgress)
+            RemotePlanningRoute.DEEPSEEK -> deepSeek.generate(apiKey, prompt, optionId, onProgress)
             RemotePlanningRoute.OPENROUTER_OPENAI,
-            RemotePlanningRoute.OPENROUTER_QWEN -> openRouter.generate(apiKey, prompt, optionId)
+            RemotePlanningRoute.OPENROUTER_QWEN ->
+                openRouter.generate(apiKey, prompt, optionId, onProgress)
             null ->
                 RemotePlanningTransportResult.Failure(
                     com.example.ironpath.domain.planner.RemoteFailureKind.CONFIGURATION
@@ -164,16 +173,15 @@ private suspend fun chatCompletion(
         request = {
             httpClient.post(
                 url = endpoint,
-                headers =
-                    mapOf(
-                        "Content-Type" to "application/json",
-                        "Authorization" to "Bearer $apiKey"
-                    ),
+                headers = chatHeaders(apiKey),
                 body = request.toString(),
             )
         },
         parse = ::parseChatCompletion
     )
+
+private fun chatHeaders(apiKey: String) =
+    mapOf("Content-Type" to "application/json", "Authorization" to "Bearer $apiKey")
 
 private fun parseChatCompletion(body: String): RemotePlanningTransportResult.Success {
     val response = Json.parseToJsonElement(body).jsonObject

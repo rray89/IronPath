@@ -59,6 +59,7 @@ import com.example.ironpath.domain.planner.PlanWeek
 import com.example.ironpath.domain.planner.PlanningEngineType
 import com.example.ironpath.domain.planner.PlanningGoal
 import com.example.ironpath.domain.planner.PlanningIntake
+import com.example.ironpath.domain.planner.PlanningProgress
 import com.example.ironpath.domain.planner.PlanningProviderMetadata
 import com.example.ironpath.domain.planner.RemotePlanningExperimentState
 import com.example.ironpath.domain.planner.RemotePlanningRoute
@@ -394,6 +395,19 @@ class AdaptiveLayoutTest {
         composeRule.onNodeWithText("Cancel").assertIsDisplayed()
         composeRule.onNodeWithText("Regenerate").assertIsDisplayed().performClick()
         assertEquals(false, submitted)
+    }
+
+    @Test
+    fun streamingReplacementAtDoubleFontKeepsProgressAndCancelReachable() {
+        setAdaptiveContent(COMPACT_PORTRAIT) {
+            AiPlanReviewContent(AiGenerationUiState.Generating(1, PlanningProgress.Receiving(2)))
+        }
+        composeRule.onNodeWithText("2 workouts received").performScrollTo().assertIsDisplayed()
+        composeRule
+            .onNodeWithText("CANCEL REPLACEMENT")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHasClickAction()
     }
 
     @Test

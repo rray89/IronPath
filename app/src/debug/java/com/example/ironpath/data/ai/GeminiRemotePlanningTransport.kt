@@ -1,6 +1,7 @@
 package com.example.ironpath.data.ai
 
 import com.example.ironpath.domain.planner.OnDeviceModelPrompt
+import com.example.ironpath.domain.planner.PlanningProgress
 import com.example.ironpath.domain.planner.RemotePlanningTransport
 import com.example.ironpath.domain.planner.RemotePlanningTransportResult
 import javax.inject.Inject
@@ -21,6 +22,7 @@ class GeminiRemotePlanningTransport @Inject constructor(private val httpClient: 
         apiKey: String,
         prompt: OnDeviceModelPrompt,
         optionId: String,
+        onProgress: (PlanningProgress) -> Unit,
     ): RemotePlanningTransportResult =
         requestRemotePlan(
             request = {

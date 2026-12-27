@@ -21,6 +21,7 @@ interface RemotePlanningTransport {
         apiKey: String,
         prompt: OnDeviceModelPrompt,
         optionId: String = "GEMINI",
+        onProgress: (PlanningProgress) -> Unit = {},
     ): RemotePlanningTransportResult
 }
 
@@ -54,7 +55,12 @@ internal constructor(
 
     override val type = PlanningEngineType.DEBUG_REMOTE_AI
 
-    override suspend fun generate(request: PlanningRequest): PlanningResult {
+    override suspend fun generate(request: PlanningRequest) = generate(request) {}
+
+    override suspend fun generate(
+        request: PlanningRequest,
+        onProgress: (PlanningProgress) -> Unit,
+    ): PlanningResult {
         val experimentSnapshot = experiment.state.value
         if (experimentSnapshot.enabled && !experimentSnapshot.configured) {
             return PlanningResult.Failure(
@@ -76,7 +82,7 @@ internal constructor(
                         this@coroutineScope.cancel("Remote configuration changed")
                     }
                     try {
-                        generateWithinBudget(request, experimentSnapshot).also {
+                        generateWithinBudget(request, experimentSnapshot, onProgress).also {
                             if (experiment.state.value != experimentSnapshot) {
                                 throw CancellationException("Remote configuration changed")
                             }
@@ -96,6 +102,7 @@ internal constructor(
     private suspend fun generateWithinBudget(
         request: PlanningRequest,
         configuration: RemotePlanningExperimentState,
+        onProgress: (PlanningProgress) -> Unit,
     ): PlanningResult {
         val route =
             RemotePlanningRoute.fromId(configuration.optionId)
@@ -141,6 +148,7 @@ internal constructor(
                     apiKey = configuration.apiKey,
                     prompt = prompt,
                     optionId = configuration.optionId,
+                    onProgress = onProgress,
                 )
         ) {
             is RemotePlanningTransportResult.Failure ->

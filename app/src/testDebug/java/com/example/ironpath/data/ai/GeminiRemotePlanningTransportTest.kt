@@ -4,6 +4,7 @@ import com.example.ironpath.domain.planner.OnDeviceModelPrompt
 import com.example.ironpath.domain.planner.PlanningTokenUsage
 import com.example.ironpath.domain.planner.RemoteFailureKind
 import com.example.ironpath.domain.planner.RemotePlanningTransportResult
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -346,6 +347,9 @@ private class RecordingRemoteHttpClient(private val response: RemoteHttpResponse
     var url: String? = null
     var headers: Map<String, String> = emptyMap()
     var body: String? = null
+
+    override fun stream(url: String, headers: Map<String, String>, body: String): Flow<String> =
+        error("This route does not stream")
 
     override suspend fun post(
         url: String,
