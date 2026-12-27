@@ -45,8 +45,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -62,6 +64,7 @@ import com.example.ironpath.domain.planner.ExerciseCautionTag
 import com.example.ironpath.domain.planner.ExerciseDraft
 import com.example.ironpath.domain.planner.GeneratedPlan
 import com.example.ironpath.domain.planner.PlanningGoal
+import com.example.ironpath.domain.planner.PlanningProgress
 import com.example.ironpath.domain.planner.RemotePlanningExperimentState
 import com.example.ironpath.domain.planner.RuleExerciseForm
 import com.example.ironpath.domain.planner.RuleExerciseRemoval
@@ -756,8 +759,19 @@ private fun ToggleChip(
     }
 }
 
+internal fun PlanningProgress.displayText(): String =
+    when (this) {
+        PlanningProgress.Waiting -> "Waiting for the provider"
+        is PlanningProgress.Receiving ->
+            when (completedWorkouts) {
+                0 -> "Receiving your draft"
+                1 -> "1 workout received"
+                else -> "$completedWorkouts workouts received"
+            }
+    }
+
 @Composable
-private fun AiGenerationStatus(
+internal fun AiGenerationStatus(
     state: AiGenerationUiState,
     onCancel: () -> Unit,
     onClear: () -> Unit,
@@ -784,7 +798,11 @@ private fun AiGenerationStatus(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("Building your draft", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = state.progress?.displayText() ?: "Building your draft",
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 TextButton(onClick = onCancel) { Text("Cancel") }
             }
         }

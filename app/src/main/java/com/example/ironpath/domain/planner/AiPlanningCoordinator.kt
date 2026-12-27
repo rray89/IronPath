@@ -64,13 +64,15 @@ constructor(
 
     suspend fun generateWithAi(
         request: PlanningRequest,
-        preferRemote: Boolean = false
+        preferRemote: Boolean = false,
+        onProgress: (PlanningProgress) -> Unit = {},
     ): AiPlanningOutcome =
         generate(
             request,
             if (preferRemote)
                 orderedCandidates.filter { it.type == PlanningEngineType.DEBUG_REMOTE_AI }
-            else orderedCandidates
+            else orderedCandidates,
+            onProgress,
         )
 
     suspend fun generateRuleBased(request: PlanningRequest): AiPlanningOutcome =
@@ -82,6 +84,7 @@ constructor(
     private suspend fun generate(
         request: PlanningRequest,
         candidates: List<AiPlanningCandidate>,
+        onProgress: (PlanningProgress) -> Unit = {},
     ): AiPlanningOutcome {
         val failedAttempts = mutableListOf<FailedAttempt>()
         var lastInvalid: List<PlanViolation>? = null
@@ -94,7 +97,7 @@ constructor(
             }
             val result =
                 try {
-                    engine.generate(request)
+                    engine.generate(request, onProgress)
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (_: Exception) {

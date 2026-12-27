@@ -68,6 +68,14 @@ data class PlanningProviderMetadata(
     val sharedTrainingNotesEvidence: List<String> = emptyList(),
 )
 
+/** What a provider has reported so far. It never carries unvalidated plan content. */
+sealed interface PlanningProgress {
+    /** The request was sent and nothing has come back yet. */
+    data object Waiting : PlanningProgress
+
+    data class Receiving(val completedWorkouts: Int) : PlanningProgress
+}
+
 sealed interface PlanningResult {
     data class Success(val draft: PlanDraft) : PlanningResult
 
@@ -99,6 +107,12 @@ interface PlanningEngine {
      * provider's own deadline is returned as [PlanningFailure.Timeout], not coroutine cancellation.
      */
     suspend fun generate(request: PlanningRequest): PlanningResult
+
+    /** Engines that receive a plan in parts also report progress, in the caller's context. */
+    suspend fun generate(
+        request: PlanningRequest,
+        onProgress: (PlanningProgress) -> Unit,
+    ): PlanningResult = generate(request)
 }
 
 @MapKey

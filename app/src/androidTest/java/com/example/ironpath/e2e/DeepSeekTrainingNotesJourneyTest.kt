@@ -20,6 +20,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.ironpath.MainActivity
 import com.example.ironpath.data.ai.RemoteHttpClient
 import com.example.ironpath.data.ai.RemoteHttpResponse
+import com.example.ironpath.data.ai.RemoteHttpStatusException
 import com.example.ironpath.di.DebugRemoteHttpModule
 import com.example.ironpath.testutil.HiltTestDatabaseRule
 import com.example.ironpath.ui.navigation.Route
@@ -29,6 +30,7 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.UninstallModules
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -60,7 +62,18 @@ class DeepSeekTrainingNotesJourneyTest {
                 url: String,
                 headers: Map<String, String>,
                 body: String,
-            ): RemoteHttpResponse {
+            ): RemoteHttpResponse = answer(url, body)
+
+            override fun stream(url: String, headers: Map<String, String>, body: String) = flow {
+                val response = answer(url, body)
+                if (response.statusCode != 200) throw RemoteHttpStatusException(response.statusCode)
+                response.body
+                    .replace("\"message\"", "\"delta\"")
+                    .let { listOf(it, "[DONE]") }
+                    .forEach { emit(it) }
+            }
+
+            private fun answer(url: String, body: String): RemoteHttpResponse {
                 val userPrompt =
                     Json.parseToJsonElement(body)
                         .jsonObject

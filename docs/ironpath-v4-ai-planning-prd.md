@@ -472,7 +472,10 @@ two sequential independent reviews remain required. No live inference is authori
 
 - Debug retains Gemini and adds a fixed DeepSeek model, then a small fixed OpenRouter
   model/provider allowlist. Each protocol uses its own adapter behind one remote engine.
-- Requests are non-streaming, have a total deadline and cancel active HTTP work. There
+- Requests have a total deadline and cancel active HTTP work. DeepSeek responses are
+  streamed (`feat9.6.4`); Gemini and OpenRouter are not. While streaming, the app shows only
+  that it is waiting or how many workouts have arrived, never unvalidated plan content. A
+  stream that does not finish normally is discarded and leaves any existing draft. There
   are no automatic paid retries, repairs, alternate remote providers, or arbitrary URLs.
   Local cancellation does not guarantee upstream cancellation or prevent charges.
 - Remote context is limited to goal, selected days, experience, equipment, structured

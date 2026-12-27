@@ -51,6 +51,27 @@ class DebugRemotePlanningEngineTest {
     }
 
     @Test
+    fun `transport progress reaches the caller in order`() = runTest {
+        val reported =
+            listOf(
+                PlanningProgress.Waiting,
+                PlanningProgress.Receiving(0),
+                PlanningProgress.Receiving(1),
+            )
+        val received = mutableListOf<PlanningProgress>()
+
+        val result =
+            engine(
+                    configuredSettings(),
+                    FakeRemotePlanningTransport(validTransportResult(), progress = reported)
+                )
+                .generate(request(), received::add)
+
+        assertTrue(result is PlanningResult.Success)
+        assertEquals(reported, received)
+    }
+
+    @Test
     fun `configured experiment returns a validated remote draft`() = runTest {
         val settings = configuredSettings()
         val transport = FakeRemotePlanningTransport(result = validTransportResult())
@@ -767,6 +788,7 @@ class DebugRemotePlanningEngineTest {
 private class FakeRemotePlanningTransport(
     private val result: RemotePlanningTransportResult =
         RemotePlanningTransportResult.Failure(RemoteFailureKind.SERVICE),
+    private val progress: List<PlanningProgress> = emptyList(),
     private val block: (suspend () -> RemotePlanningTransportResult)? = null,
 ) : RemotePlanningTransport {
     var calls = 0
@@ -778,7 +800,9 @@ private class FakeRemotePlanningTransport(
         apiKey: String,
         prompt: OnDeviceModelPrompt,
         optionId: String,
+        onProgress: (PlanningProgress) -> Unit,
     ): RemotePlanningTransportResult {
+        progress.forEach(onProgress)
         calls += 1
         this.apiKey = apiKey
         this.prompt = prompt

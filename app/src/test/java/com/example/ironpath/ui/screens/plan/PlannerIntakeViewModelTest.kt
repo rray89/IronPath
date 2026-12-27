@@ -16,6 +16,7 @@ import com.example.ironpath.domain.planner.PlanningEngineType
 import com.example.ironpath.domain.planner.PlanningFailure
 import com.example.ironpath.domain.planner.PlanningGoal
 import com.example.ironpath.domain.planner.PlanningHistoryProvider
+import com.example.ironpath.domain.planner.PlanningProgress
 import com.example.ironpath.domain.planner.PlanningProviderMetadata
 import com.example.ironpath.domain.planner.PlanningRequest
 import com.example.ironpath.domain.planner.PlanningResult
@@ -34,6 +35,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -564,6 +566,39 @@ class PlannerIntakeViewModelTest {
     }
 
     @Test
+    fun `progress updates only the request that is still running`() = runTest {
+        val engine = ProgressEngine()
+        val viewModel = createViewModel(engine = engine)
+        viewModel.toggleDay(1)
+        viewModel.generateWithAi()
+        runCurrent()
+        val running = viewModel.aiGenerationState.value as AiGenerationUiState.Generating
+        assertNull(running.progress)
+
+        engine.reports.first()(PlanningProgress.Waiting)
+        assertEquals(
+            running.copy(progress = PlanningProgress.Waiting),
+            viewModel.aiGenerationState.value
+        )
+        engine.reports.first()(PlanningProgress.Receiving(2))
+        assertEquals(
+            running.copy(progress = PlanningProgress.Receiving(2)),
+            viewModel.aiGenerationState.value
+        )
+
+        viewModel.generateWithAi()
+        runCurrent()
+        val replacement = viewModel.aiGenerationState.value as AiGenerationUiState.Generating
+        assertNull(replacement.progress)
+        engine.reports.first()(PlanningProgress.Receiving(3))
+        assertEquals(replacement, viewModel.aiGenerationState.value)
+
+        viewModel.cancelGeneration()
+        engine.reports.last()(PlanningProgress.Receiving(1))
+        assertEquals(AiGenerationUiState.Idle, viewModel.aiGenerationState.value)
+    }
+
+    @Test
     fun `cancel is ignored when no generation is running`() = runTest {
         val viewModel = createViewModel(engine = StaticEngine(validResult(setOf(1))))
         viewModel.toggleDay(1)
@@ -775,6 +810,22 @@ class PlannerIntakeViewModelTest {
         val result = CompletableDeferred<PlanningResult>()
 
         override suspend fun generate(request: PlanningRequest): PlanningResult = result.await()
+    }
+
+    private class ProgressEngine : PlanningEngine {
+        override val type = PlanningEngineType.DEBUG_FAKE_AI
+        val reports = mutableListOf<(PlanningProgress) -> Unit>()
+
+        override suspend fun generate(request: PlanningRequest): PlanningResult =
+            awaitCancellation()
+
+        override suspend fun generate(
+            request: PlanningRequest,
+            onProgress: (PlanningProgress) -> Unit,
+        ): PlanningResult {
+            reports += onProgress
+            awaitCancellation()
+        }
     }
 
     private class ReorderingEngine : PlanningEngine {

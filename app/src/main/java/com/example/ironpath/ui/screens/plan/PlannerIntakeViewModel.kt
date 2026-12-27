@@ -15,6 +15,7 @@ import com.example.ironpath.domain.planner.PlanningFailure
 import com.example.ironpath.domain.planner.PlanningGoal
 import com.example.ironpath.domain.planner.PlanningHistoryProvider
 import com.example.ironpath.domain.planner.PlanningIntake
+import com.example.ironpath.domain.planner.PlanningProgress
 import com.example.ironpath.domain.planner.PlanningRequest
 import com.example.ironpath.domain.planner.RemotePlanningExperiment
 import com.example.ironpath.domain.planner.RemotePlanningExperimentState
@@ -76,7 +77,8 @@ sealed interface AiGenerationUiState {
 
     data object Stale : AiGenerationUiState
 
-    data class Generating(val requestId: Long) : AiGenerationUiState
+    data class Generating(val requestId: Long, val progress: PlanningProgress? = null) :
+        AiGenerationUiState
 
     data class Validated(val draft: ValidatedPlanDraft, val configurationRevision: Long? = null) :
         AiGenerationUiState
@@ -224,8 +226,12 @@ constructor(
             targetWeekStart = targetWeekStart,
             requireEquipment = true,
             remoteNoteSharingRevision = remoteNoteSharingRevision,
-            generator = { request ->
-                aiPlanningCoordinator.generateWithAi(request, preferRemote = configuration.enabled)
+            generator = { request, onProgress ->
+                aiPlanningCoordinator.generateWithAi(
+                    request,
+                    preferRemote = configuration.enabled,
+                    onProgress = onProgress,
+                )
             },
         )
     }
@@ -238,7 +244,7 @@ constructor(
         startGeneration(
             targetWeekStart = targetWeekStart,
             requireEquipment = false,
-            generator = aiPlanningCoordinator::generateRuleBased,
+            generator = { request, _ -> aiPlanningCoordinator.generateRuleBased(request) },
         )
     }
 
@@ -246,7 +252,7 @@ constructor(
         targetWeekStart: java.time.LocalDate?,
         requireEquipment: Boolean,
         remoteNoteSharingRevision: Long? = null,
-        generator: suspend (PlanningRequest) -> AiPlanningOutcome,
+        generator: suspend (PlanningRequest, (PlanningProgress) -> Unit) -> AiPlanningOutcome,
     ) {
         val intakeSnapshot = _intakeState.value
         val configurationSnapshot = remotePlanningExperiment.state.value
@@ -292,7 +298,7 @@ constructor(
                                     .copy(recentTraining = recentTraining),
                         )
                     if (configurationSnapshot != remotePlanningExperiment.state.value) return@launch
-                    val outcome = generator(request)
+                    val outcome = generator(request) { reportProgress(requestId, it) }
                     if (
                         requestId != currentRequestId ||
                             configurationSnapshot != remotePlanningExperiment.state.value
@@ -317,6 +323,15 @@ constructor(
                     }
                 }
             }
+    }
+
+    /** A late report from a cancelled or replaced request must not touch the current one. */
+    private fun reportProgress(requestId: Long, progress: PlanningProgress) {
+        _aiGenerationState.update { current ->
+            if (current is AiGenerationUiState.Generating && current.requestId == requestId)
+                current.copy(progress = progress)
+            else current
+        }
     }
 
     fun discardGeneration() = resetGenerationState()

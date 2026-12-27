@@ -6,6 +6,8 @@ import com.example.ironpath.domain.planner.RemoteFailureKind
 import com.example.ironpath.domain.planner.RemotePlanningRoute
 import com.example.ironpath.domain.planner.RemotePlanningTransportResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -41,7 +43,7 @@ class ChatCompletionRemotePlanningTransportTest {
             assertEquals("disabled", body.getValue("thinking").jsonObject.string("type"))
             assertEquals("json_object", body.getValue("response_format").jsonObject.string("type"))
             assertEquals(4096, body.getValue("max_tokens").jsonPrimitive.int)
-            assertFalse(body.getValue("stream").jsonPrimitive.boolean)
+            assertTrue(body.getValue("stream").jsonPrimitive.boolean)
             val system = body.getValue("messages").jsonArray.first().jsonObject.string("content")
             assertTrue(system.startsWith(prompt.systemInstruction))
             assertTrue(system.contains("JSON"))
@@ -214,6 +216,12 @@ class ChatCompletionRemotePlanningTransportTest {
                     headers: Map<String, String>,
                     body: String
                 ): RemoteHttpResponse = error("secret detail")
+
+                override fun stream(
+                    url: String,
+                    headers: Map<String, String>,
+                    body: String
+                ): Flow<String> = flow { error("secret detail") }
             }
         assertEquals(
             RemotePlanningTransportResult.Failure(RemoteFailureKind.INTERNAL),
@@ -226,6 +234,12 @@ class ChatCompletionRemotePlanningTransportTest {
                     headers: Map<String, String>,
                     body: String
                 ): RemoteHttpResponse = throw CancellationException("cancel")
+
+                override fun stream(
+                    url: String,
+                    headers: Map<String, String>,
+                    body: String
+                ): Flow<String> = flow { throw CancellationException("cancel") }
             }
         try {
             DeepSeekRemotePlanningTransport(cancelled).generate("key", prompt)
@@ -299,14 +313,46 @@ private class FixtureRemoteHttpClient(
         headers: Map<String, String>,
         body: String
     ): RemoteHttpResponse {
+        record(url, headers, body)
+        return response
+    }
+
+    /** Serves the same fixture as a stream, so both transports face the same provider answers. */
+    override fun stream(url: String, headers: Map<String, String>, body: String) = flow {
+        record(url, headers, body)
+        if (response.statusCode !in 200..299) throw RemoteHttpStatusException(response.statusCode)
+        streamed(response.body).forEach { emit(it) }
+    }
+
+    private fun record(url: String, headers: Map<String, String>, body: String) {
         calls++
         this.url = url
         this.headers = headers
         this.body = body
-        return response
     }
 
     fun request() = Json.parseToJsonElement(checkNotNull(body)).jsonObject
+}
+
+/** Rewrites a complete chat response as chunks: the text first, then the finish reason. */
+private fun streamed(body: String): List<String> {
+    val response = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
+    val choice = response?.get("choices")?.jsonArray?.single()?.jsonObject
+    if (choice == null) return listOf(body, "[DONE]")
+    val message = choice.getValue("message").jsonObject
+    val last = buildJsonObject {
+        put(
+            "choices",
+            buildJsonArray {
+                add(JsonObject(choice - "message" + ("delta" to JsonObject(emptyMap()))))
+            }
+        )
+        response["usage"]?.let { put("usage", it) }
+    }
+    val first = buildJsonObject {
+        put("choices", buildJsonArray { add(buildJsonObject { put("delta", message) }) })
+    }
+    return listOf(first.toString(), last.toString(), "[DONE]")
 }
 
 private const val validOutput =

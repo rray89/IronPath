@@ -37,9 +37,9 @@ those account settings cannot be overridden by the client. Confirm they are off 
 live testing. Gemini preserves `store: false`, its `x-goog-api-key` header and the structural schema
 without numeric/collection bounds established by feat9.8.
 
-All routes use a single non-streaming request with 4,096 output tokens, a 60-second
+All routes use a single request with 4,096 output tokens, a 60-second
 application deadline, cancellable HTTP, no redirects or automatic HTTP retries and
-a 256 KiB response limit. Invalid status, empty/refused/truncated output, malformed
+a 256 KiB response limit. DeepSeek is streamed; see below. Invalid status, empty/refused/truncated output, malformed
 JSON or schema mismatches fail closed. Error bodies and provider exceptions never
 become user-visible strings. There is no automatic paid repair/retry. Enabling the remote provider explicitly selects that route. A failure leaves the intake or existing draft in place and identifies the attempted route and failure stage. Retry sends one new request. Choosing the local rule-based planner makes no network request. With remote disabled, generation still uses the on-device, debug fake, and rule-based chain.
 
@@ -66,6 +66,26 @@ generation duration, and input/output token counts when reported. Missing usage 
 shown as unreported, not zero. These are ephemeral observations, not billing totals.
 The existing source badge and sanitized fallback explanation distinguish remote,
 fake and rules. No keys, request/response bodies or raw errors are logged or persisted.
+
+## DeepSeek streaming
+
+DeepSeek sends the plan as server-sent events (`stream: true`). `RemoteHttpClient.stream`
+exposes them as a cold `Flow`: collecting sends one request, and the connection closes as
+soon as collection ends, fails or is cancelled.
+
+- **Shown while streaming:** waiting for the provider, then the number of workouts received.
+  Plan text is never shown before it is parsed and validated.
+- **Complete:** `finish_reason` is `stop` and `data: [DONE]` follows. Only then is the plan
+  parsed. A dropped connection, a missing end marker or any other finish reason discards
+  everything received and keeps the existing draft. Nothing is retried automatically.
+- **Limits:** the 60-second deadline covers the whole stream, so keep-alive comments cannot
+  extend it. Plan text keeps the 256 KiB limit. The raw stream may reach 4 MiB, because each
+  small piece of text arrives inside its own JSON object.
+- **Slow collector:** the reader waits instead of dropping events; one lost piece would
+  break the JSON.
+
+OpenRouter and Gemini still use one complete response. OpenRouter's chunks have nearly the
+same shape. Gemini uses different events and needs its own parser.
 
 ## DeepSeek one-request Training Notes
 
@@ -137,7 +157,7 @@ gate; automatic test passes do not count as that approval.
 
 Tests use synthetic fake transports and loopback HTTP fixtures. They cover route
 payloads, schema differences, token parsing, privacy, 401/429/5xx, response size,
-truncation, no redirect/retry, cancellation during headers/body, deadlines, config
+truncation, split and dropped streams, no redirect/retry, cancellation during headers/body, deadlines, config
 isolation, late results, clock advance, stable retry IDs and zero writes. Isolated
 in-memory Room tests cover replacement/rollback/expired retry. Compose and adaptive
 suites cover selector actions, labels, roles, selection and 200% font scale.
