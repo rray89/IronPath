@@ -1,6 +1,7 @@
 package com.example.ironpath.data.backup
 
 import androidx.work.WorkInfo.State
+import com.example.ironpath.data.account.AccountSessionOperationGate
 import com.example.ironpath.data.local.entity.AccountBackupMetadata
 import com.example.ironpath.domain.account.AccountId
 import com.example.ironpath.domain.account.AccountProfile
@@ -11,8 +12,10 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -121,6 +124,25 @@ class CloudAutoBackupControllerTest {
     }
 
     @Test
+    fun `an opt-in still being saved at sign-out does not outlive it`() {
+        for (signBackIn in listOf(false, true)) test { f ->
+            val release = CompletableDeferred<Unit>()
+            f.consent.beforeOptIn = { release.await() }
+            val optIn = async { f.subject.setEnabled(true) }
+            f.gate.withSessionMutation { _, _ ->
+                AccountSessionOperationGate.MutationResult(f.signIn(null), true)
+            }
+            if (signBackIn) f.signIn("owner")
+            release.complete(Unit)
+            assertFalse(optIn.await())
+            assertNull(f.consent.ownerUid.value)
+            f.signIn("owner")
+            f.change(2)
+            assertFalse(f.subject.state.first().enabled)
+        }
+    }
+
+    @Test
     fun `another account never inherits the opt-in`() = test { f ->
         f.subject.setEnabled(true)
         f.signIn("other")
@@ -204,6 +226,7 @@ class CloudAutoBackupControllerTest {
     private class Fixture(scope: CoroutineScope) {
         val consent = Consent()
         val queue = Queue()
+        val gate = AccountSessionOperationGate()
         val metadata =
             MutableStateFlow<AccountBackupMetadata?>(
                 AccountBackupMetadata(
@@ -214,7 +237,8 @@ class CloudAutoBackupControllerTest {
                     lastObservedRemoteGeneration = 1,
                 )
             )
-        private val changes = MutableSharedFlow<Unit>()
+        // Buffered like the real callbackFlow, so a busy observer never blocks the sign-out itself.
+        private val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
         private var uid: String? = "owner"
         private val sessions =
             mockk<AccountSessionAdapter> {
@@ -224,7 +248,7 @@ class CloudAutoBackupControllerTest {
                         uid?.let { AccountProfile(AccountId(it), "Name", "") }
                     }
             }
-        val subject = CloudAutoBackupController(consent, { metadata }, sessions, queue, scope)
+        val subject = CloudAutoBackupController(consent, { metadata }, sessions, queue, gate, scope)
 
         fun change(revision: Long) {
             metadata.value = metadata.value!!.copy(localChangeRevision = revision)
@@ -248,7 +272,10 @@ class CloudAutoBackupControllerTest {
     private class Consent : AutoBackupConsentStore {
         override val ownerUid = MutableStateFlow<String?>(null)
 
+        var beforeOptIn: suspend () -> Unit = {}
+
         override suspend fun save(ownerUid: String?): Boolean {
+            if (ownerUid != null) beforeOptIn()
             this.ownerUid.value = ownerUid
             return true
         }

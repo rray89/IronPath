@@ -1,5 +1,6 @@
 package com.example.ironpath.data.backup
 
+import com.example.ironpath.data.account.AccountSessionOperationGate
 import com.example.ironpath.data.local.entity.AccountBackupMetadata
 import com.example.ironpath.domain.account.AccountSessionAdapter
 import com.example.ironpath.domain.backup.AutoBackupController
@@ -16,6 +17,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class AutoBackupScope
 
@@ -50,8 +53,12 @@ constructor(
     private val metadata: AutoBackupMetadataSource,
     private val sessions: AccountSessionAdapter,
     private val queue: AutoBackupQueue,
+    private val gate: AccountSessionOperationGate,
     @param:AutoBackupScope private val scope: CoroutineScope,
 ) : AutoBackupController {
+    /** Orders opt-in changes, so a slow opt-in cannot be saved behind a sign-out. */
+    private val consentChanges = Mutex()
+
     private data class Snapshot(
         val signedInUid: String?,
         val consentUid: String?,
@@ -96,8 +103,10 @@ constructor(
         // Signing in must never upload, so the opt-in ends with the session that gave it.
         scope.launch {
             signedInUid.collect { uid ->
-                val saved = consent.ownerUid.first()
-                if (saved != null && saved != uid) consent.save(null)
+                consentChanges.withLock {
+                    val saved = consent.ownerUid.first()
+                    if (saved != null && saved != uid) consent.save(null)
+                }
             }
         }
         scope.launch {
@@ -109,9 +118,16 @@ constructor(
         }
     }
 
-    override suspend fun setEnabled(enabled: Boolean): Boolean {
-        if (!enabled) return consent.save(null)
-        val current = snapshots.first()
-        return current.canEnable && consent.save(current.signedInUid)
-    }
+    override suspend fun setEnabled(enabled: Boolean): Boolean =
+        consentChanges.withLock {
+            if (!enabled) return@withLock consent.save(null)
+            val epoch = gate.sessionEpoch
+            val current = snapshots.first()
+            if (!current.canEnable || !consent.save(current.signedInUid)) return@withLock false
+            val sameSession =
+                gate.sessionEpoch == epoch &&
+                    sessions.readSession()?.id?.opaqueValue == current.signedInUid
+            if (!sameSession) consent.save(null)
+            sameSession
+        }
 }
