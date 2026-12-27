@@ -685,7 +685,12 @@ constructor(
                 it.copy(
                     feedbackFailureReason = null,
                     feedback =
-                        if (saved) null else "Automatic backup could not be changed. Try again.",
+                        when {
+                            saved -> null
+                            enabled -> "Automatic backup could not be turned on. Try again."
+                            else ->
+                                "Automatic backup is off, but the choice is not saved yet. Free some storage and keep IronPath open."
+                        },
                 )
             }
         }

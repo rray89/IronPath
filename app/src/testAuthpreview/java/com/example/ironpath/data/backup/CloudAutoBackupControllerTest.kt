@@ -80,25 +80,44 @@ class CloudAutoBackupControllerTest {
     }
 
     @Test
-    fun `a failed clear at sign-out is repeated until it is saved`() = test { f ->
-        f.subject.setEnabled(true)
-        f.consent.failures = 2
-        f.signIn(null)
-        assertEquals("owner", f.consent.ownerUid.value)
-        advanceTimeBy(61_000)
-        assertNull(f.consent.ownerUid.value)
+    fun `a failed withdrawal applies at once and is written later`() = runTest {
+        val f = StoreWithBlockedWrites(backgroundScope)
+        f.block()
+        assertFalse(f.store.save(null))
+        assertNull(f.store.ownerUid.first())
+        assertTrue(f.savedText().contains("owner"))
+        f.unblock()
+        advanceTimeBy(31_000)
+        assertFalse(f.savedText().contains("owner"))
     }
 
     @Test
-    fun `withdrawing takes effect even when the file cannot be written`() = runTest {
-        val directory = folder.newFolder()
-        val file = File(directory, "consent.preferences_pb")
-        val store = DataStoreAutoBackupConsentStore(backgroundScope) { file }
-        assertTrue(store.save("owner"))
-        // DataStore writes a sibling temporary file first; a directory there blocks the write.
-        File(directory, "consent.preferences_pb.tmp").mkdirs()
-        assertFalse(store.save(null))
-        assertNull(store.ownerUid.first())
+    fun `a newer opt-in is not erased by an older withdrawal`() = runTest {
+        val f = StoreWithBlockedWrites(backgroundScope)
+        f.block()
+        assertFalse(f.store.save(null))
+        f.unblock()
+        assertTrue(f.store.save("owner"))
+        advanceTimeBy(61_000)
+        assertEquals("owner", f.store.ownerUid.first())
+        assertTrue(f.savedText().contains("owner"))
+    }
+
+    private inner class StoreWithBlockedWrites(scope: CoroutineScope) {
+        private val file = File(folder.newFolder(), "consent.preferences_pb")
+        val store = DataStoreAutoBackupConsentStore(scope) { file }
+
+        // DataStore writes a sibling temporary file first; a filled directory blocks the write.
+        private val blocker = File(file.path + ".tmp")
+
+        suspend fun block() {
+            assertTrue(store.save("owner"))
+            assertTrue(File(blocker, "child").mkdirs())
+        }
+
+        fun unblock() = assertTrue(blocker.deleteRecursively())
+
+        fun savedText() = file.readText(Charsets.ISO_8859_1).substringAfter("opted_in_owner", "")
     }
 
     @Test
@@ -229,13 +248,7 @@ class CloudAutoBackupControllerTest {
     private class Consent : AutoBackupConsentStore {
         override val ownerUid = MutableStateFlow<String?>(null)
 
-        var failures = 0
-
         override suspend fun save(ownerUid: String?): Boolean {
-            if (failures > 0) {
-                failures--
-                return false
-            }
             this.ownerUid.value = ownerUid
             return true
         }

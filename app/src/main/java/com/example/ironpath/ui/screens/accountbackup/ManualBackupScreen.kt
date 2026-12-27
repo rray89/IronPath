@@ -191,7 +191,7 @@ internal fun ManualBackupReviewScreen(
                         "The latest complete backup was downloaded for this comparison. Confirming publishes the merged result when needed, then applies it to this device. Cancel merges nothing."
                     is ManualReview.Backup ->
                         if (ui.autoBackup.enabled)
-                            "Confirming uploads included training data now. If you cancel, automatic backup still uploads it later."
+                            "Confirming uploads included training data now. If you cancel, automatic backup may still upload it later."
                         else
                             "Only confirming this preview uploads included training data to your Google account's IronPath backup."
                     is ManualReview.Restore ->

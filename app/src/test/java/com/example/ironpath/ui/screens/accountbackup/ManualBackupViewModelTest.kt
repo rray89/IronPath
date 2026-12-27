@@ -72,7 +72,7 @@ class ManualBackupViewModelTest {
         vm.setAutoBackup(false)
         advanceUntilIdle()
         assertTrue(vm.manual.value.autoBackup.enabled)
-        assertTrue(vm.manual.value.feedback!!.contains("could not be changed"))
+        assertTrue(vm.manual.value.feedback!!.contains("not saved yet"))
     }
 
     @Test

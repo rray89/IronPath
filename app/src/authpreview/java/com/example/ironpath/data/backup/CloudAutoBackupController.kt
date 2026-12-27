@@ -8,7 +8,6 @@ import javax.inject.Inject
 import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -98,10 +97,7 @@ constructor(
         scope.launch {
             signedInUid.collect { uid ->
                 val saved = consent.ownerUid.first()
-                if (saved != null && saved != uid) {
-                    // A failed write must not let the old opt-in return after a restart.
-                    while (!consent.save(null)) delay(CLEAR_RETRY_MILLIS)
-                }
+                if (saved != null && saved != uid) consent.save(null)
             }
         }
         scope.launch {
@@ -119,5 +115,3 @@ constructor(
         return current.canEnable && consent.save(current.signedInUid)
     }
 }
-
-private const val CLEAR_RETRY_MILLIS = 30_000L

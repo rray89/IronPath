@@ -20,11 +20,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A missing, unreadable or corrupt file always means "off". */
 @Singleton
 class DataStoreAutoBackupConsentStore
-internal constructor(scope: CoroutineScope, file: () -> File) : AutoBackupConsentStore {
+internal constructor(private val scope: CoroutineScope, file: () -> File) : AutoBackupConsentStore {
     @Inject
     constructor(
         @ApplicationContext context: Context,
@@ -37,6 +40,8 @@ internal constructor(scope: CoroutineScope, file: () -> File) : AutoBackupConsen
             scope = scope,
             produceFile = file,
         )
+
+    private val writes = Mutex()
 
     /** Withdrawing takes effect at once, even when the file cannot be written. */
     private val withdrawn = MutableStateFlow(false)
@@ -53,18 +58,37 @@ internal constructor(scope: CoroutineScope, file: () -> File) : AutoBackupConsen
             }
             .combine(withdrawn) { saved, withdrawn -> if (withdrawn) null else saved[OWNER] }
 
-    override suspend fun save(ownerUid: String?): Boolean {
-        if (ownerUid == null) withdrawn.value = true
-        return try {
+    /**
+     * A failed withdrawal is repeated until it is written or a newer opt-in replaces it, so the old
+     * choice does not return after a restart.
+     */
+    override suspend fun save(ownerUid: String?): Boolean =
+        writes.withLock {
+            if (ownerUid == null) withdrawn.value = true
+            val saved = write(ownerUid)
+            if (ownerUid != null && saved) withdrawn.value = false
+            if (ownerUid == null && !saved) scope.launch { repeatWithdrawal() }
+            saved
+        }
+
+    private suspend fun repeatWithdrawal() {
+        var pending = true
+        while (pending) {
+            delay(WRITE_RETRY_MILLIS)
+            pending = writes.withLock { withdrawn.value && !write(null) }
+        }
+    }
+
+    private suspend fun write(ownerUid: String?): Boolean =
+        try {
             store.edit { if (ownerUid == null) it.remove(OWNER) else it[OWNER] = ownerUid }
-            if (ownerUid != null) withdrawn.value = false
             true
         } catch (_: IOException) {
             false
         }
-    }
 
     private companion object {
+        const val WRITE_RETRY_MILLIS = 30_000L
         const val READ_RETRY_MILLIS = 5_000L
         val OWNER = stringPreferencesKey("opted_in_owner")
     }
