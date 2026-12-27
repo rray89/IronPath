@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsSelectable
 import androidx.compose.ui.test.assertIsToggleable
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -66,6 +67,8 @@ import com.example.ironpath.domain.planner.WorkoutDraft
 import com.example.ironpath.ui.screens.WorkoutStartUiState
 import com.example.ironpath.ui.screens.active.ActiveContent
 import com.example.ironpath.ui.screens.active.ActiveUiState
+import com.example.ironpath.ui.screens.active.RestUiState
+import com.example.ironpath.ui.screens.active.WorkoutNotificationPrompt
 import com.example.ironpath.ui.screens.entry.EntryScreen
 import com.example.ironpath.ui.screens.history.AddRecordScreen
 import com.example.ironpath.ui.screens.history.HistoryContent
@@ -520,6 +523,38 @@ class AdaptiveLayoutTest {
     }
 
     @Test
+    fun activeRest_compactPortraitAt200Percent_keepsTimerPromptAndSetsReachable() {
+        setAdaptiveContent(COMPACT_PORTRAIT) { ActiveRestContent() }
+
+        assertActiveRestReachable()
+    }
+
+    @Test
+    fun activeRest_compactLandscapeAt200Percent_keepsTimerPromptAndSetsReachable() {
+        setAdaptiveContent(COMPACT_LANDSCAPE) { ActiveRestContent() }
+
+        assertActiveRestReachable()
+    }
+
+    private fun assertActiveRestReachable() {
+        composeRule.onNodeWithText("TURN ON").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("NOT NOW").performScrollTo().assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(TestTags.setReps(sessionSet.id))
+            .performScrollTo()
+            .assertIsDisplayed()
+        // The timer does not scroll away with the sets.
+        composeRule.onNodeWithText("REST 1:30").assertIsDisplayed()
+        listOf("Add 30 seconds of rest", "Skip rest").forEach { label ->
+            composeRule
+                .onNodeWithContentDescription(label)
+                .assertIsDisplayed()
+                .assertHasClickAction()
+                .assertMinimumTouchTarget(label)
+        }
+    }
+
+    @Test
     fun activeEmptyState_compactLandscapeAt200Percent_keepsPrimaryActionReachable() {
         setAdaptiveContent(COMPACT_LANDSCAPE) {
             ActiveContent(
@@ -792,6 +827,28 @@ class AdaptiveLayoutTest {
             today = LocalDate.parse("2026-07-16"),
             onSave = {},
             onCancel = {},
+        )
+    }
+
+    @Composable
+    private fun ActiveRestContent() {
+        ActiveContent(
+            uiState =
+                ActiveUiState.InSession(
+                    session = session,
+                    exercises = listOf(sessionExercise),
+                    sets = listOf(sessionSet),
+                ),
+            elapsedSeconds = 65,
+            nowMillis = { 1L },
+            onNavigateToPlan = {},
+            onStartSession = {},
+            onUpdateSet = { _, _, _ -> },
+            onAddSet = { _, _ -> },
+            onFinishWorkout = {},
+            rest = RestUiState("set", remainingSeconds = 90),
+            notificationPrompt =
+                WorkoutNotificationPrompt(opensSettings = false, onAccept = {}, onDismiss = {}),
         )
     }
 

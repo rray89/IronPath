@@ -1,5 +1,7 @@
 package com.example.ironpath
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
@@ -79,6 +81,7 @@ import com.example.ironpath.domain.account.AccountExperienceCapabilities
 import com.example.ironpath.domain.account.AccountGateway
 import com.example.ironpath.domain.account.AccountState
 import com.example.ironpath.domain.time.TimeProvider
+import com.example.ironpath.notification.WorkoutNotificationController
 import com.example.ironpath.ui.components.IronPathWordmark
 import com.example.ironpath.ui.navigation.BottomNavItem
 import com.example.ironpath.ui.navigation.IronPathDrawer
@@ -115,11 +118,21 @@ internal fun shouldKeepStartupSplash(
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    private companion object {
+    companion object {
         // Activity creation is serialized on the main thread. Only the first launch
         // in this process gets the logo minimum, never rotation or a warm relaunch.
-        var firstLaunch = true
+        private var firstLaunch = true
+
+        private const val EXTRA_OPEN_ACTIVE = "open_active"
+
+        /** Brings the app forward on Active, reusing an open activity. */
+        fun openActiveIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_OPEN_ACTIVE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
+
+    private var openActiveRequested by mutableStateOf(false)
 
     @Inject lateinit var timeProvider: TimeProvider
 
@@ -137,6 +150,8 @@ class MainActivity : ComponentActivity() {
 
     @Inject lateinit var accountCredentialActivityHost: AccountCredentialActivityHost
 
+    @Inject lateinit var workoutNotification: WorkoutNotificationController
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val startedAt = SystemClock.elapsedRealtime()
         val splash = installSplashScreen()
@@ -144,6 +159,10 @@ class MainActivity : ComponentActivity() {
         val coldStart = firstLaunch
         val freshLaunch = savedInstanceState == null
         firstLaunch = false
+        // Reopening from Recents repeats the old intent, so it is not a new tap.
+        if (freshLaunch && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            openActiveRequested = intent.getBooleanExtra(EXTRA_OPEN_ACTIVE, false)
+        }
         var contentReady by mutableStateOf(false)
         val onContentReady = { contentReady = true }
         splash.setKeepOnScreenCondition {
@@ -172,6 +191,8 @@ class MainActivity : ComponentActivity() {
                         startup is StartupState.DeletionPending
                 ) {
                     SideEffect(onContentReady)
+                    // Training data is closed or being deleted, so it must not stay on display.
+                    LaunchedEffect(Unit) { workoutNotification.clear() }
                 }
 
                 suspend fun readReadyProfile(expectedGeneration: Long? = null): StartupState {
@@ -330,7 +351,10 @@ class MainActivity : ComponentActivity() {
                             accountViewModel?.manual?.collectAsStateWithLifecycle()?.value
                                 ?: ManualBackupUiState()
                         key(current.profileGeneration) {
+                            LaunchedEffect(Unit) { workoutNotification.run() }
                             IronPathApp(
+                                openActiveRequested = openActiveRequested,
+                                onOpenActiveHandled = { openActiveRequested = false },
                                 timeProvider = timeProvider,
                                 verifiedProfileGeneration = current.profileGeneration,
                                 onboardingCompleted = current.onboardingCompleted,
@@ -408,6 +432,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_ACTIVE, false)) openActiveRequested = true
+    }
+
     override fun onDestroy() {
         accountCredentialActivityHost.detach(this)
         super.onDestroy()
@@ -466,6 +495,8 @@ fun IronPathApp(
     onAccountRetry: () -> Unit = {},
     onAccountLeave: (() -> Unit) -> Unit = { it() },
     onContentReady: () -> Unit = {},
+    openActiveRequested: Boolean = false,
+    onOpenActiveHandled: () -> Unit = {},
 ) {
     val onAccountBack: () -> Unit = {
         onAccountLeave {
@@ -505,6 +536,25 @@ fun IronPathApp(
     var restoreMenuFocusOnClose by remember { mutableStateOf(false) }
     val drawerConcealsAppContent =
         drawerBackInterceptEnabled || drawerState.currentValue != DrawerValue.Closed
+
+    LaunchedEffect(openActiveRequested, currentRoute) {
+        if (!openActiveRequested || currentRoute == null) return@LaunchedEffect
+        // An account review holds choices the person has not confirmed, so leave it open. Entry
+        // means onboarding is not done.
+        if (
+            currentRoute != Route.ACTIVE &&
+                currentRoute != Route.ENTRY &&
+                !isAccountBackupRoute(currentRoute)
+        ) {
+            navController.navigate(Route.ACTIVE) {
+                popUpTo(Route.HOME) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        onOpenActiveHandled()
+        coroutineScope.launch { drawerState.close() }
+    }
 
     var devTapCount by remember { mutableIntStateOf(0) }
     var devLastTapAt by remember { mutableLongStateOf(0L) }

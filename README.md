@@ -18,6 +18,7 @@ and edit the draft, and persists it only after a valid acceptance.
   drag ordering; AI-assisted drafts use catalog-backed edits and final validation.
 - Accept only after review; accepted plans and active-session exercises stay locked.
 - Preview an accepted workout and run today's active session.
+- Rest between sets with a timer that also shows in a notification, as a Live Update on Android 16.
 - Inspect completed workout logs, edit/delete manual records, and explicitly save a
   completed lift as a record with a read-only route back to its source.
 - Continue an existing workout without replacing its logged sets, then plan the next
