@@ -347,6 +347,30 @@ The combined candidate's review path and verification boundaries are in
 [feat11.4.6-real-cloud-restore.md](feat11.4.6-real-cloud-restore.md). Human acceptance
 remains pending.
 
+### Feat11.4.7 opt-in automatic backup
+
+The maintainer chose on December 27, 2026 to upload after a workout finishes, not after
+each set, and not to change Firebase. This section replaces the earlier rules that every
+upload needs its own confirmation and that no background work exists, for this case only.
+
+- One switch in Account & Backup, off by default, is a standing opt-in. It is offered only
+  to a signed-in owner whose profile already has one confirmed complete backup, so it
+  never claims a profile or creates the first backup.
+- While it is on, a finished workout, plan change or record change uploads in the
+  background when the device is online. A workout in progress stays on the device.
+- The opt-in belongs to one account on one device. Signing out ends it, so signing in
+  still uploads nothing. It is not transferred to another device.
+- Automatic backup only uploads. It never merges, restores or changes training data on the
+  device. It stops and asks for a manual review when the cloud holds a version this device
+  has not reviewed, when the data shrank by more than half, after an undo, or when the
+  account or access is wrong.
+- Temporary failures retry with increasing waits, up to a limit.
+- It uses the existing snapshot format, Firestore rules and retention unchanged. It exists
+  only in the authpreview build; debug and release stay inert.
+
+Design and verification are in
+[feat11.4.7-automatic-backup.md](feat11.4.7-automatic-backup.md).
+
 ### Free-tier enforcement
 
 - V5 implementation and documentation target Firebase Spark only.
@@ -752,6 +776,8 @@ V5 does not use Firestore's paid managed backup/PITR feature. IronPath backup sn
 are ordinary authenticated Firestore documents within the Spark quota.
 
 ### First-release manual operations
+
+Feat11.4.7 later added one opt-in exception to this section: automatic backup.
 
 The V5 manual account/backup release, implemented across `feat11.3.1`–`feat11.3.3`,
 performs remote work only after one of these explicit user actions and its applicable
@@ -1367,8 +1393,8 @@ revision changes may merge after preview; same-record conflicts require an expli
 local or cloud outcome; restore applies a whole validated backup after long press; and
 exactly one pre-restore local snapshot supports one undo.
 
-Automatic/background backup and sync, cadence and scheduling, granular per-record
-conflict editing, sign-out/account-deletion lifecycle hardening, production Firebase
+Feat11.4.7 later added opt-in automatic backup. Automatic merging of cloud changes,
+uploading a workout in progress, granular per-record conflict editing, sign-out/account-deletion lifecycle hardening, production Firebase
 activation, larger-history support, and richer multi-device behavior remain deferred.
 They may not weaken the no-silent-overwrite, atomic-restore, ownership, privacy, or
 Spark-budget limits in this PRD.

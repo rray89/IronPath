@@ -43,6 +43,39 @@ class ManualBackupViewModelTest {
     }
 
     @Test
+    fun automaticBackupChoiceReachesTheScreenAndReportsAFailedSave() = runTest {
+        val auto =
+            object : AutoBackupController {
+                override val state = MutableStateFlow(AutoBackupState(true, canEnable = true))
+                var saves = true
+
+                override fun start() = Unit
+
+                override suspend fun setEnabled(enabled: Boolean): Boolean {
+                    if (saves) state.value = state.value.copy(enabled = enabled)
+                    return saves
+                }
+            }
+        val vm =
+            AccountBackupViewModel(
+                Account(),
+                Context(),
+                Backup(),
+                AccountExperienceCapabilities.AuthPreview.copy(canUseBackup = true),
+                auto
+            )
+        vm.setAutoBackup(true)
+        advanceUntilIdle()
+        assertTrue(vm.manual.value.autoBackup.enabled)
+        assertNull(vm.manual.value.feedback)
+        auto.saves = false
+        vm.setAutoBackup(false)
+        advanceUntilIdle()
+        assertTrue(vm.manual.value.autoBackup.enabled)
+        assertTrue(vm.manual.value.feedback!!.contains("could not be changed"))
+    }
+
+    @Test
     fun `failed explicit lookup retains the typed failure instead of cached up to date`() =
         runTest {
             val f = Fixture()
