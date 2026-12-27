@@ -33,7 +33,9 @@ guide is stricter, follow that guide.
 - Remote AI, demo accounts and their settings live in debug sources only.
 - A developer's AI key stays in memory. Never write it to the database, preferences, logs or
   source.
-- Remote AI is off by default and does not receive notes or workout history.
+- Remote AI is off by default and never receives workout history, records or past loads. It
+  receives no notes, with one exception: DeepSeek can receive Training Notes for a single
+  request, after a confirmation that previews the exact text and starts unchecked every time.
 
 ## On a physical device
 
