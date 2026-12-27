@@ -476,8 +476,9 @@ two sequential independent reviews remain required. No live inference is authori
   are no automatic paid retries, repairs, alternate remote providers, or arbitrary URLs.
   Local cancellation does not guarantee upstream cancellation or prevent charges.
 - Remote context is limited to goal, selected days, experience, equipment, structured
-  movement exclusions and the eligible catalog. Free-text notes/preferences and local
-  history are excluded; full local constraints still apply in the app validator.
+  movement exclusions and the eligible catalog. Free-text notes/preferences are excluded
+  unless the person confirms sharing them for one DeepSeek request (`feat9.6.3`). Local
+  history is always excluded; full local constraints still apply in the app validator.
 - Explicit opt-in and process-only user-supplied keys remain required. Disable clears
   the key; selecting another route clears the old key and requires fresh opt-in.
   Configuration changes invalidate old requests and unaccepted drafts.
