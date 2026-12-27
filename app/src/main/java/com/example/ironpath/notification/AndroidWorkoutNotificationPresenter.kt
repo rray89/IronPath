@@ -66,7 +66,8 @@ constructor(@param:ApplicationContext private val context: Context) : WorkoutNot
                 .setDeleteIntent(
                     actionIntent(WorkoutNotificationReceiver.ACTION_DISMISSED, content.sessionId)
                 )
-                .setOngoing(true)
+                // Before Android 14 an ongoing notification cannot be swiped away.
+                .setOngoing(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
                 .setOnlyAlertOnce(true)
                 .setRequestPromotedOngoing(true)
                 .setShortCriticalText(content.chipText)

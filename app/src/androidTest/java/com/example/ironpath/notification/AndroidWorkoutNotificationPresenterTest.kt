@@ -1,6 +1,7 @@
 package com.example.ironpath.notification
 
 import android.app.Notification
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -39,7 +40,6 @@ class AndroidWorkoutNotificationPresenterTest {
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
         assertEquals(listOf("Skip rest", "+30 s"), notification.actions.map { it.title.toString() })
         assertEquals(60_000L, notification.timeoutAfter)
-        assertTrue(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertNotNull(notification.contentIntent)
         assertNotNull(notification.deleteIntent)
     }
@@ -51,6 +51,14 @@ class AndroidWorkoutNotificationPresenterTest {
         assertFalse(notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertFalse(notification.extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
         assertEquals(0, NotificationCompat.getActionCount(notification))
+    }
+
+    @Test
+    fun canBeSwipedAway_onEveryVersion() {
+        val ongoing = presenter.build(resting).flags and Notification.FLAG_ONGOING_EVENT != 0
+
+        // Only Android 14 and later let the person swipe away an ongoing notification.
+        assertEquals(Build.VERSION.SDK_INT >= 34, ongoing)
     }
 
     @Test
