@@ -23,6 +23,9 @@ guide is stricter, follow that guide.
   onboarding flag.
 - Treat anything from an AI model or the network as untrusted. Validate it before it reaches
   the database.
+- Exercise drawings come from this repository on GitHub over HTTPS. The app sends no account,
+  plan or workout data with a request, but GitHub can see the IP address and which drawing was asked
+  for. Keep these addresses in code; never load one from a plan, AI output or a backup.
 - Do not log tokens, user IDs, email addresses, plan or backup contents, or raw provider errors.
 
 ## Keep test features out of release

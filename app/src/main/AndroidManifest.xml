@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools" >
 
+    <!-- Downloads exercise pictures. Everything else in the release build works offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Replace the notification's countdown when a rest ends, also while the app is frozen or
          stopped. The first permission covers Android 12, the second Android 13 and later. -->

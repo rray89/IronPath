@@ -6,8 +6,10 @@ import com.example.ironpath.data.local.entity.ActiveSession
 import com.example.ironpath.data.local.entity.PlannedExercise
 import com.example.ironpath.data.local.entity.PlannedWorkout
 import com.example.ironpath.data.local.entity.WorkoutStatus
+import com.example.ironpath.data.media.ExerciseMediaCatalog
 import com.example.ironpath.data.repository.PlanRepository
 import com.example.ironpath.data.repository.SessionRepository
+import com.example.ironpath.domain.planner.DefaultExerciseCatalog
 import com.example.ironpath.domain.session.StartPlannedWorkoutUseCase
 import com.example.ironpath.domain.session.StartWorkoutResult
 import com.example.ironpath.testutil.FakeTimeProvider
@@ -40,6 +42,7 @@ class WorkoutPreviewViewModelTest {
     private lateinit var sessionRepository: SessionRepository
     private lateinit var startPlannedWorkout: StartPlannedWorkoutUseCase
     private val timeProvider = FakeTimeProvider()
+    private val exerciseMedia = ExerciseMediaCatalog(DefaultExerciseCatalog())
 
     private val exercisesFlow = MutableStateFlow<List<PlannedExercise>>(emptyList())
     private val activeSessionFlow = MutableStateFlow<ActiveSession?>(null)
@@ -110,6 +113,7 @@ class WorkoutPreviewViewModelTest {
                     sessionRepository = sessionRepository,
                     startPlannedWorkout = startPlannedWorkout,
                     timeProvider = timeProvider,
+                    exerciseMedia = exerciseMedia,
                 )
 
             viewModel.uiState.test {
@@ -124,6 +128,29 @@ class WorkoutPreviewViewModelTest {
         }
 
     @Test
+    fun `uiState gives pictures only to exercises that have one`() = runTest {
+        coEvery { planRepository.getWorkoutById("workout1") } returns workout()
+        val deadlift = exercise("1", orderIndex = 0).copy(name = "Deadlift")
+        val burpees = exercise("2", orderIndex = 1).copy(name = "Burpees")
+        exercisesFlow.value = listOf(deadlift, burpees)
+
+        val viewModel =
+            WorkoutPreviewViewModel(
+                savedStateHandle = savedStateHandle("workout1"),
+                planRepository = planRepository,
+                sessionRepository = sessionRepository,
+                startPlannedWorkout = startPlannedWorkout,
+                timeProvider = timeProvider,
+                exerciseMedia = exerciseMedia,
+            )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value as WorkoutPreviewUiState.Ready
+        assertEquals(listOf(deadlift, burpees), state.exercises)
+        assertEquals(mapOf("1" to exerciseMedia.find("Deadlift")), state.media)
+    }
+
+    @Test
     fun `uiState does not allow starting a future workout`() = runTest {
         val futureWorkout = workout(scheduledDate = timeProvider.today().plusDays(2).toString())
         coEvery { planRepository.getWorkoutById("workout1") } returns futureWorkout
@@ -135,6 +162,7 @@ class WorkoutPreviewViewModelTest {
                 sessionRepository = sessionRepository,
                 startPlannedWorkout = startPlannedWorkout,
                 timeProvider = timeProvider,
+                exerciseMedia = exerciseMedia,
             )
 
         viewModel.uiState.test {
@@ -158,6 +186,7 @@ class WorkoutPreviewViewModelTest {
                 sessionRepository = sessionRepository,
                 startPlannedWorkout = startPlannedWorkout,
                 timeProvider = timeProvider,
+                exerciseMedia = exerciseMedia,
             )
 
         viewModel.uiState.test {
@@ -181,6 +210,7 @@ class WorkoutPreviewViewModelTest {
                 sessionRepository = sessionRepository,
                 startPlannedWorkout = startPlannedWorkout,
                 timeProvider = timeProvider,
+                exerciseMedia = exerciseMedia,
             )
 
         viewModel.uiState.test {
@@ -203,6 +233,7 @@ class WorkoutPreviewViewModelTest {
                 sessionRepository = sessionRepository,
                 startPlannedWorkout = startPlannedWorkout,
                 timeProvider = timeProvider,
+                exerciseMedia = exerciseMedia,
             )
 
         viewModel.uiState.test {
@@ -225,6 +256,7 @@ class WorkoutPreviewViewModelTest {
                     sessionRepository = sessionRepository,
                     startPlannedWorkout = startPlannedWorkout,
                     timeProvider = timeProvider,
+                    exerciseMedia = exerciseMedia,
                 )
             var callbackInvoked = false
 
@@ -251,6 +283,7 @@ class WorkoutPreviewViewModelTest {
                 sessionRepository = sessionRepository,
                 startPlannedWorkout = startPlannedWorkout,
                 timeProvider = timeProvider,
+                exerciseMedia = exerciseMedia,
             )
         var callbackInvoked = false
 
@@ -283,6 +316,7 @@ class WorkoutPreviewViewModelTest {
                 sessionRepository = sessionRepository,
                 startPlannedWorkout = startPlannedWorkout,
                 timeProvider = timeProvider,
+                exerciseMedia = exerciseMedia,
             )
 
         viewModel.uiState.test {
@@ -313,7 +347,8 @@ class WorkoutPreviewViewModelTest {
                     planRepository,
                     sessionRepository,
                     startPlannedWorkout,
-                    timeProvider
+                    timeProvider,
+                    exerciseMedia,
                 )
             advanceUntilIdle()
             var navigations = 0
@@ -335,7 +370,8 @@ class WorkoutPreviewViewModelTest {
                 planRepository,
                 sessionRepository,
                 startPlannedWorkout,
-                timeProvider
+                timeProvider,
+                exerciseMedia,
             )
         advanceUntilIdle()
         var navigations = 0
@@ -366,6 +402,7 @@ class WorkoutPreviewViewModelTest {
                 sessionRepository = sessionRepository,
                 startPlannedWorkout = startPlannedWorkout,
                 timeProvider = timeProvider,
+                exerciseMedia = exerciseMedia,
             )
 
         viewModel.uiState.test {
@@ -385,6 +422,7 @@ class WorkoutPreviewViewModelTest {
                 sessionRepository = sessionRepository,
                 startPlannedWorkout = startPlannedWorkout,
                 timeProvider = timeProvider,
+                exerciseMedia = exerciseMedia,
             )
 
         advanceUntilIdle()

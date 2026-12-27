@@ -82,8 +82,8 @@ stops local waiting/HTTP and drops stale results; it cannot promise remote execu
 or billing stops on any route.
 
 Release and authpreview compile inert settings/UI seams with no allowlist, adapters,
-engine binding, HTTP implementation or remote selector. The OkHttp dependency is
-`debugImplementation` only, with its version in `gradle/libs.versions.toml`.
+engine binding, HTTP implementation or remote selector. OkHttp itself is in every
+build because exercise drawings use it; no remote AI code is.
 INTERNET permission alone is not proof of remote AI inclusion or exclusion.
 
 ## Final combined manual check (not yet run)
