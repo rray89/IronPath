@@ -1,5 +1,7 @@
 package com.example.ironpath.e2e
 
+import android.app.Notification
+import android.app.NotificationManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -79,6 +81,7 @@ class WorkoutCompletionJourneyTest {
         composeRule.onNodeWithText(TODAY_WORKOUT_TITLE).assertIsDisplayed()
         composeRule.onNodeWithText("START WORKOUT").performClick()
         waitForText(TODAY_WORKOUT_TITLE.uppercase())
+        waitForWorkoutNotification("Next: Squat, set 1 of 1")
 
         val activeSession = runBlocking { requireNotNull(database.sessionDao().getActiveSession()) }
         val sessionExercise = runBlocking {
@@ -105,6 +108,7 @@ class WorkoutCompletionJourneyTest {
                 it.reps == COMPLETED_REPS &&
                 it.completedAt == sessionStartedAt
         }
+        waitForWorkoutNotification("All sets logged")
 
         composeRule.onNodeWithText("ADD SET").performScrollTo().performClick()
         waitForDatabase {
@@ -158,6 +162,7 @@ class WorkoutCompletionJourneyTest {
         waitForText("2 WORKOUTS PLANNED  •  1 COMPLETED")
         waitForDatabase { database.sessionDao().getActiveSession() == null }
         composeRule.onNodeWithText("RETURN TO ACTIVE SESSION").assertDoesNotExist()
+        waitForWorkoutNotification(null)
 
         val completedLog = runBlocking { database.historyDao().observeAllLogs().first().single() }
         clickNavigationDestination(Route.HISTORY)
@@ -322,6 +327,22 @@ class WorkoutCompletionJourneyTest {
             composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag(tag).performClick()
+    }
+
+    /** Null waits until it is gone. Android 13 and later need a permission this test lacks. */
+    private fun waitForWorkoutNotification(title: String?) {
+        val manager =
+            InstrumentationRegistry.getInstrumentation()
+                .targetContext
+                .getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            manager.activeNotifications
+                .singleOrNull()
+                ?.notification
+                ?.extras
+                ?.getString(Notification.EXTRA_TITLE) == title
+        }
     }
 
     private fun waitForDatabase(condition: suspend () -> Boolean) {

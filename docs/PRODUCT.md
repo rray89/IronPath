@@ -44,5 +44,6 @@ and reviewing what was done. It is a portfolio project, not a production fitness
 | [V3](ironpath-v3-prd.md) | workout preview, log detail, records saved from a workout |
 | [V4](ironpath-v4-ai-planning-prd.md) | AI planning |
 | [V5](ironpath-v5-menu-account-backup-prd.md) | menu, account and backup |
+| [Live workout](ironpath-live-workout-prd.md) | rest timer and the workout notification |
 
 A later PRD replaces an earlier one only where it says so.
