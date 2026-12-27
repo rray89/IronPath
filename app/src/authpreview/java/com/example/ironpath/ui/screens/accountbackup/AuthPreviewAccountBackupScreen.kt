@@ -129,7 +129,10 @@ internal fun AuthPreviewAccountBackupScreen(
         AccountSection(
             "CLOUD BACKUP",
             if (signInAvailable)
-                "Training data stays local until you review and confirm a manual cloud backup, sync or whole-backup restore."
+                if (manual.autoBackup.enabled)
+                    "Automatic backup is on for this account on this device."
+                else
+                    "Training data stays local until you confirm a manual backup or sync, or turn on automatic backup."
             else
                 "Cloud backup is unavailable until private Firebase preview configuration is supplied."
         )
@@ -142,6 +145,7 @@ internal fun AuthPreviewAccountBackupScreen(
                 manualActions.previewSync,
                 manualActions.previewRestore,
                 manualActions.previewUndo,
+                manualActions.setAutoBackup,
             )
         }
         Text(

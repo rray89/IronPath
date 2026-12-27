@@ -415,6 +415,7 @@ class MainActivity : ComponentActivity() {
                                         retryAccountDeletion = {
                                             accountViewModel?.retryAccountDeletion()
                                         },
+                                        setAutoBackup = { accountViewModel?.setAutoBackup(it) },
                                         acknowledgeDeletionNavigation = {
                                             accountViewModel?.acknowledgeDeletionNavigation(it)
                                         },

@@ -1023,6 +1023,173 @@ class CloudManualBackupCoordinatorTest {
         assertEquals(1L, f.local.value.metadata.lastObservedRemoteGeneration)
     }
 
+    @Test
+    fun automaticBackupPublishesOnceAndRepeatsAsNoOp() = runTest {
+        val f = Fixture()
+        f.seedBaseline()
+        f.local.edit()
+        assertEquals(AutoBackupResult.Done, f.auto())
+        assertEquals(2L, f.remote.current!!.generation)
+        assertEquals(2L, f.local.value.metadata.lastCompleteLocalRevision)
+        val reads = f.remote.reads
+        assertEquals(AutoBackupResult.Done, f.auto())
+        assertEquals(2, f.remote.publishes)
+        assertEquals("An unchanged device must not use the network", reads, f.remote.reads)
+    }
+
+    @Test
+    fun automaticRetryAfterLostReceiptOrProcessDeathDoesNotUploadTwice() = runTest {
+        val f = Fixture()
+        f.seedBaseline()
+        f.local.edit()
+        f.remote.loseReceipt = true
+        assertEquals(AutoBackupResult.Retry, f.auto())
+        assertEquals(1L, f.local.value.metadata.lastCompleteLocalRevision)
+        assertEquals(AutoBackupResult.Done, f.newSubject().backUpAutomatically(OWNER))
+        assertEquals(2, f.remote.publishes)
+        assertEquals(2L, f.remote.current!!.generation)
+        assertEquals(2L, f.local.value.metadata.lastCompleteLocalRevision)
+    }
+
+    @Test
+    fun automaticBackupNeverOverwritesAnUnreviewedCloudVersion() = runTest {
+        for (source in listOf("other", "installation")) {
+            val f = Fixture()
+            f.seedBaseline()
+            val base = f.local.value.bundle
+            f.local.edit()
+            val unseen =
+                f.remote
+                    .artifact(
+                        BackupSnapshotCodec()
+                            .encode(
+                                base.copy(
+                                    personalRecords =
+                                        base.personalRecords.map { it.copy(weightKg = 70.0) }
+                                )
+                            ),
+                        source
+                    )
+                    .copy(generation = 2)
+            f.remote.current = unseen
+            assertEquals(AutoBackupResult.NeedsReview, f.auto())
+            assertEquals(unseen, f.remote.current)
+            assertEquals(1, f.remote.publishes)
+            assertEquals(BackupStatus.ReviewRequired, f.subject.status.value)
+        }
+    }
+
+    @Test
+    fun automaticBackupStopsWhenTheCloudCopyIsGoneOrDataShrankByHalf() = runTest {
+        val gone = Fixture()
+        gone.seedBaseline()
+        gone.local.edit()
+        gone.remote.current = null
+        assertEquals(AutoBackupResult.NeedsReview, gone.auto())
+        val shrunk = Fixture()
+        shrunk.seedBaseline()
+        shrunk.local.edit()
+        shrunk.local.value =
+            shrunk.local.value.copy(
+                bundle = shrunk.local.value.bundle.copy(personalRecords = emptyList())
+            )
+        assertEquals(AutoBackupResult.NeedsReview, shrunk.auto())
+        assertEquals(1, gone.remote.publishes)
+        assertEquals(1, shrunk.remote.publishes)
+    }
+
+    @Test
+    fun automaticBackupNeverClaimsAProfileOrCrossesAccountsOrUndo() = runTest {
+        val unclaimed = Fixture()
+        // Identical content and a matching generation leave the owner check as the only guard.
+        unclaimed.remote.current =
+            unclaimed.remote.artifact(BackupSnapshotCodec().encode(unclaimed.local.value.bundle))
+        unclaimed.local.value =
+            unclaimed.local.value.copy(
+                metadata = unclaimed.local.value.metadata.copy(lastObservedRemoteGeneration = 1)
+            )
+        assertEquals(AutoBackupResult.NeedsReview, unclaimed.auto())
+        assertNull(unclaimed.local.value.metadata.ownerUid)
+        assertEquals(0, unclaimed.remote.publishes)
+
+        val switched = Fixture()
+        switched.seedBaseline()
+        switched.local.edit()
+        switched.session.profile = AccountProfile(AccountId("other"), "Other", "")
+        assertEquals(AutoBackupResult.NeedsReview, switched.auto())
+        switched.session.profile = null
+        assertEquals(AutoBackupResult.NeedsReview, switched.auto())
+        assertEquals(1, switched.remote.publishes)
+
+        val undone = Fixture()
+        undone.seedBaseline()
+        undone.local.edit()
+        val restore = (undone.subject.previewRestore() as RestorePreviewResult.Ready).preview
+        undone.subject.confirmRestore(restore.id)
+        val undo = (undone.subject.previewUndo() as UndoPreviewResult.Ready).preview
+        undone.subject.confirmUndo(undo.id)
+        assertEquals(AutoBackupResult.NeedsReview, undone.auto())
+        assertEquals(1, undone.remote.publishes)
+    }
+
+    @Test
+    fun automaticBackupSortsTemporaryFailuresFromOnesAPersonMustSettle() = runTest {
+        val expected =
+            mapOf(
+                BackupFailureReason.Offline to AutoBackupResult.Retry,
+                BackupFailureReason.QuotaOrRateLimited to AutoBackupResult.Retry,
+                BackupFailureReason.ServiceUnavailable to AutoBackupResult.Retry,
+                // An interrupted upload can hold the slot; the cloud version has not moved.
+                BackupFailureReason.ConcurrentRemoteChange to AutoBackupResult.Retry,
+                BackupFailureReason.PermissionDenied to AutoBackupResult.NeedsReview,
+                BackupFailureReason.UnsupportedVersion to AutoBackupResult.NeedsReview,
+            )
+        for ((reason, result) in expected) {
+            val f = Fixture()
+            f.seedBaseline()
+            f.local.edit()
+            f.remote.failure = reason
+            assertEquals(reason.name, result, f.auto())
+            assertEquals(1L, f.local.value.metadata.lastCompleteLocalRevision)
+            if (reason == BackupFailureReason.ConcurrentRemoteChange)
+                assertEquals(BackupStatus.LocalChanges, f.subject.status.value)
+            f.remote.failure = null
+            assertEquals(AutoBackupResult.Done, f.auto())
+        }
+    }
+
+    @Test
+    fun automaticBackupWaitsForAnOpenReviewAndLeavesItValid() = runTest {
+        val f = Fixture()
+        f.seedBaseline()
+        f.local.edit()
+        val preview = (f.subject.previewBackup() as BackupPreviewResult.Ready).preview
+        assertEquals(AutoBackupResult.Retry, f.auto())
+        assertEquals(1, f.remote.publishes)
+        assertEquals(BackupActionResult.Completed, f.subject.confirmBackup(preview.id))
+        assertEquals(AutoBackupResult.Done, f.auto())
+        assertEquals(2, f.remote.publishes)
+    }
+
+    @Test
+    fun changeDuringAutomaticUploadStaysUnsentAndActiveWorkoutDoesNotBlock() = runTest {
+        val f = Fixture()
+        f.seedBaseline()
+        f.local.edit()
+        f.local.value = f.local.value.copy(activeSessionId = "active")
+        f.remote.onPublished = {
+            f.local.value =
+                f.local.value.copy(
+                    metadata = f.local.value.metadata.copy(localChangeRevision = 3),
+                    bundle = f.local.value.bundle.copy(localChangeRevision = 3)
+                )
+        }
+        assertEquals(AutoBackupResult.Done, f.auto())
+        assertEquals(2L, f.local.value.metadata.lastCompleteLocalRevision)
+        assertEquals(3L, f.local.value.metadata.localChangeRevision)
+        assertEquals("active", f.local.value.activeSessionId)
+    }
+
     private class Fixture(empty: Boolean = false) {
         val local = Local(empty)
         val remote = Remote()
@@ -1044,6 +1211,8 @@ class CloudManualBackupCoordinatorTest {
                 gate,
                 Dispatchers.Unconfined
             )
+
+        suspend fun auto() = subject.backUpAutomatically(OWNER)
 
         suspend fun seedBaseline() {
             val preview = (subject.previewBackup() as BackupPreviewResult.Ready).preview
@@ -1338,3 +1507,5 @@ class CloudManualBackupCoordinatorTest {
         }
     }
 }
+
+private val OWNER = AccountId("owner")

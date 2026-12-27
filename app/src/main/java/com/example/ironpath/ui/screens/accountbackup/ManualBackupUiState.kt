@@ -47,6 +47,7 @@ data class ManualBackupUiState(
     /** Count committed local profile resets for UI state consumers. */
     val profileResetEpoch: Long = 0,
     val accountDeletion: AccountDeletionUiState = AccountDeletionUiState(),
+    val autoBackup: AutoBackupState = AutoBackupState(),
 )
 
 data class SignOutTarget(val accountId: AccountId, val sessionEpoch: Long)
@@ -98,6 +99,7 @@ data class ManualBackupActions(
     val confirmAccountDeletion: () -> Unit = {},
     val retryAccountDeletion: () -> Unit = {},
     val acknowledgeDeletionNavigation: (Long) -> Unit = {},
+    val setAutoBackup: (Boolean) -> Unit = {},
 )
 
 internal fun backupFailureMessage(reason: BackupFailureReason): String =

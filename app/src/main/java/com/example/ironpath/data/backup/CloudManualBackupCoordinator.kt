@@ -22,7 +22,7 @@ internal constructor(
     private val ids: IdProvider,
     private val gate: AccountSessionOperationGate,
     private val dispatcher: CoroutineDispatcher,
-) : BackupCoordinator {
+) : BackupCoordinator, AutomaticBackup {
     @Inject
     constructor(
         local: ManualBackupLocalStore,
@@ -179,68 +179,139 @@ internal constructor(
                     current.copy(
                         metadata = current.metadata.copy(ownerUid = request.account.opaqueValue)
                     )
-                if (sessions.readSession()?.id != request.account)
-                    fail(BackupFailureReason.ReauthenticationRequired)
-                val previous = (observed as? RemoteBackupInspection.Complete)?.backup
-                val artifact =
-                    if (previous?.contentDigest == request.snapshot.contentDigest) {
-                        manualWriteNeedsInspection = true
-                        when (
-                            val retained =
-                                remote.retryRetention(
-                                    request.account,
-                                    previous.generation,
-                                    previous.summary.backupId
-                                )
-                        ) {
-                            RemoteBackupRetention.Completed -> Unit
-                            is RemoteBackupRetention.Failed -> fail(retained.reason)
-                        }
-                        RemoteBackupArtifact(
-                            previous.summary,
-                            previous.generation,
-                            codec.encode(
-                                current.bundle.copy(
-                                    localChangeRevision = previous.capturedLocalRevision
-                                )
-                            )
-                        )
-                    } else {
-                        manualWriteNeedsInspection = true
-                        when (
-                            val published =
-                                remote.publish(
-                                    request.account,
-                                    generation(observed),
-                                    request.captured.metadata.installationId,
-                                    request.snapshot
-                                )
-                        ) {
-                            is RemoteBackupPublish.Completed -> published.backup
-                            is RemoteBackupPublish.Failed -> fail(published.reason)
-                        }
-                    }
-                if (sessions.readSession()?.id != request.account)
-                    fail(BackupFailureReason.ReauthenticationRequired)
-                codec.decode(artifact.snapshot)
-                if (
-                    artifact.snapshot.contentDigest != request.snapshot.contentDigest ||
-                        artifact.generation < generation(observed) ||
-                        (previous?.contentDigest != request.snapshot.contentDigest &&
-                            (artifact.generation != Math.addExact(generation(observed), 1) ||
-                                artifact.summary.sourceInstallationId !=
-                                    current.metadata.installationId))
-                )
-                    fail(BackupFailureReason.InvalidSnapshot)
-                manualWriteNeedsInspection = false
-                observation = RemoteBackupInspection.Complete(RemoteBackupMetadata.from(artifact))
-                latestSummary.value = artifact.summary
-                if (!local.recordBackup(associated, request.account, artifact))
-                    fail(BackupFailureReason.StalePreview)
-                update(local.capture(), observation!!)
+                publishSnapshot(request.account, associated, request.snapshot, observed)
             }
             BackupActionResult.Completed
         }
+
+    /**
+     * Uploads without a preview, only for a profile whose owner already confirmed a backup. The
+     * caller holds the person's standing opt-in. Anything a preview would ask about stops here.
+     */
+    override suspend fun backUpAutomatically(expected: AccountId): AutoBackupResult {
+        var publishing = false
+        val result =
+            locked(
+                AutoBackupResult.Retry,
+                { reason -> automaticResult(reason, publishing) },
+            ) {
+                // Publishing would silently invalidate the review on screen.
+                if (hasOpenPreview()) return@locked AutoBackupResult.Retry
+                val account = account()
+                if (account != expected) fail(BackupFailureReason.ReauthenticationRequired)
+                val captured = capture(account)
+                val metadata = captured.metadata
+                if (metadata.requiresLineageReviewAfterUndo)
+                    fail(BackupFailureReason.ConcurrentRemoteChange)
+                if (metadata.localChangeRevision == metadata.lastCompleteLocalRevision)
+                    return@locked AutoBackupResult.Done
+                if (metadata.ownerUid == null) fail(BackupFailureReason.OwnershipMismatch)
+                val observed = inspect(account)
+                val previous =
+                    (observed as? RemoteBackupInspection.Complete)?.backup
+                        ?: fail(BackupFailureReason.ConcurrentRemoteChange)
+                val snapshot = codec.encode(captured.bundle)
+                // Our own upload may have finished without its receipt reaching this device.
+                val lostReceipt =
+                    previous.generation > metadata.lastObservedRemoteGeneration &&
+                        previous.summary.sourceInstallationId == metadata.installationId &&
+                        previous.contentDigest == snapshot.contentDigest
+                if (previous.generation != metadata.lastObservedRemoteGeneration && !lostReceipt)
+                    fail(BackupFailureReason.ConcurrentRemoteChange)
+                val total = snapshot.entityCounts.values.sumOf { it.toLong() }
+                val before = previous.summary.entityCounts.values.sumOf { it.toLong() }
+                if (total * 2 < before) fail(BackupFailureReason.DestructiveLocalChange)
+                status.value = BackupStatus.BackingUp
+                publishing = true
+                publishSnapshot(account, captured, snapshot, observed)
+                AutoBackupResult.Done
+            }
+        // The cloud version did not move, so there is nothing for a person to review yet.
+        if (publishing && result == AutoBackupResult.Retry)
+            status.compareAndSet(BackupStatus.ReviewRequired, BackupStatus.LocalChanges)
+        return result
+    }
+
+    private fun hasOpenPreview() =
+        pending != null || pendingSync != null || pendingRestore != null || pendingUndo != null
+
+    private fun automaticResult(reason: BackupFailureReason, publishing: Boolean) =
+        when (reason) {
+            BackupFailureReason.Offline,
+            BackupFailureReason.QuotaOrRateLimited,
+            BackupFailureReason.ServiceUnavailable,
+            BackupFailureReason.StalePreview,
+            BackupFailureReason.Unknown -> AutoBackupResult.Retry
+            // While publishing this can be our own interrupted upload holding the only slot. The
+            // next attempt inspects again, and stops there if another device really moved ahead.
+            BackupFailureReason.ConcurrentRemoteChange ->
+                if (publishing) AutoBackupResult.Retry else AutoBackupResult.NeedsReview
+            else -> AutoBackupResult.NeedsReview
+        }
+
+    /** Publishes [snapshot] over [observed], then records it as the shared baseline in Room. */
+    private suspend fun publishSnapshot(
+        account: AccountId,
+        captured: ManualBackupCapture,
+        snapshot: EncodedBackupSnapshot,
+        observed: RemoteBackupInspection,
+    ) {
+        if (sessions.readSession()?.id != account)
+            fail(BackupFailureReason.ReauthenticationRequired)
+        val previous = (observed as? RemoteBackupInspection.Complete)?.backup
+        val artifact =
+            if (previous?.contentDigest == snapshot.contentDigest) {
+                manualWriteNeedsInspection = true
+                when (
+                    val retained =
+                        remote.retryRetention(
+                            account,
+                            previous.generation,
+                            previous.summary.backupId
+                        )
+                ) {
+                    RemoteBackupRetention.Completed -> Unit
+                    is RemoteBackupRetention.Failed -> fail(retained.reason)
+                }
+                RemoteBackupArtifact(
+                    previous.summary,
+                    previous.generation,
+                    codec.encode(
+                        captured.bundle.copy(localChangeRevision = previous.capturedLocalRevision)
+                    )
+                )
+            } else {
+                manualWriteNeedsInspection = true
+                when (
+                    val published =
+                        remote.publish(
+                            account,
+                            generation(observed),
+                            captured.metadata.installationId,
+                            snapshot
+                        )
+                ) {
+                    is RemoteBackupPublish.Completed -> published.backup
+                    is RemoteBackupPublish.Failed -> fail(published.reason)
+                }
+            }
+        if (sessions.readSession()?.id != account)
+            fail(BackupFailureReason.ReauthenticationRequired)
+        codec.decode(artifact.snapshot)
+        if (
+            artifact.snapshot.contentDigest != snapshot.contentDigest ||
+                artifact.generation < generation(observed) ||
+                (previous?.contentDigest != snapshot.contentDigest &&
+                    (artifact.generation != Math.addExact(generation(observed), 1) ||
+                        artifact.summary.sourceInstallationId != captured.metadata.installationId))
+        )
+            fail(BackupFailureReason.InvalidSnapshot)
+        manualWriteNeedsInspection = false
+        observation = RemoteBackupInspection.Complete(RemoteBackupMetadata.from(artifact))
+        latestSummary.value = artifact.summary
+        if (!local.recordBackup(captured, account, artifact)) fail(BackupFailureReason.StalePreview)
+        update(local.capture(), observation!!)
+    }
 
     override suspend fun previewSync(): SyncPreviewResult =
         locked(SyncPreviewResult.Unavailable, { SyncPreviewResult.Failed(it) }) {

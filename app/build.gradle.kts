@@ -327,6 +327,7 @@ dependencies {
     add("authpreviewImplementation", libs.androidx.credentials)
     add("authpreviewImplementation", libs.androidx.credentials.play.services.auth)
     add("authpreviewImplementation", libs.googleid)
+    add("authpreviewImplementation", libs.androidx.work.runtime)
     add("authpreviewImplementation", libs.kotlinx.coroutines.play.services)
     baselineProfile(project(":benchmark"))
 }
