@@ -1,6 +1,7 @@
 package com.example.ironpath.ui.screens.workoutpreview
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,9 +28,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -37,12 +43,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ironpath.data.local.entity.PlannedExercise
 import com.example.ironpath.data.local.entity.PlannedWorkout
 import com.example.ironpath.data.local.entity.WorkoutStatus
+import com.example.ironpath.data.media.ExerciseMedia
 import com.example.ironpath.ui.components.GreenGradientButton
 import com.example.ironpath.ui.screens.WorkoutStartUiState
 import com.example.ironpath.ui.screens.home.dayOfWeekAbbrev
 import com.example.ironpath.ui.testing.TestTags
 import com.example.ironpath.ui.theme.IronPathTheme
-import com.example.ironpath.ui.theme.SurfaceContainerHigh
 import com.example.ironpath.ui.theme.SurfaceContainerLow
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -138,6 +144,17 @@ private fun WorkoutPreviewReady(
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var openExerciseId by rememberSaveable { mutableStateOf<String?>(null) }
+    val openExercise = state.exercises.firstOrNull { it.id == openExerciseId }
+    val openMedia = openExercise?.let { state.media[it.id] }
+    if (openExercise != null && openMedia != null) {
+        ExerciseMediaDialog(
+            exerciseName = openExercise.name,
+            media = openMedia,
+            onDismiss = { openExerciseId = null },
+        )
+    }
+
     Column(
         modifier =
             modifier
@@ -230,7 +247,12 @@ private fun WorkoutPreviewReady(
             )
         } else {
             state.exercises.forEachIndexed { index, exercise ->
-                PreviewExerciseRow(index = index + 1, exercise = exercise)
+                PreviewExerciseRow(
+                    index = index + 1,
+                    exercise = exercise,
+                    media = state.media[exercise.id],
+                    onOpenMedia = { openExerciseId = exercise.id },
+                )
                 Spacer(Modifier.height(10.dp))
             }
         }
@@ -243,6 +265,8 @@ private fun WorkoutPreviewReady(
 private fun PreviewExerciseRow(
     index: Int,
     exercise: PlannedExercise,
+    media: ExerciseMedia?,
+    onOpenMedia: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -250,26 +274,30 @@ private fun PreviewExerciseRow(
             modifier
                 .fillMaxWidth()
                 .testTag(TestTags.planExercise(exercise.id))
-                .background(SurfaceContainerLow, RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(4.dp))
+                .background(SurfaceContainerLow)
+                .then(
+                    if (media == null) Modifier
+                    else
+                        Modifier.clickable(
+                            onClickLabel = "Show the movement",
+                            role = Role.Button,
+                            onClick = onOpenMedia,
+                        )
+                )
                 .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier =
-                Modifier.background(SurfaceContainerHigh, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center,
-        ) {
+        ExerciseThumbnail(media)
+
+        Spacer(Modifier.width(14.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = index.toString().padStart(2, '0'),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
-        }
-
-        Spacer(Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = exercise.name,
                 style = MaterialTheme.typography.titleSmall,

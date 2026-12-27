@@ -17,7 +17,7 @@ and edit the draft, and persists it only after a valid acceptance.
 - Review a rule draft with day moves/swaps, exercise edits/additions, removal/Undo and
   drag ordering; AI-assisted drafts use catalog-backed edits and final validation.
 - Accept only after review; accepted plans and active-session exercises stay locked.
-- Preview an accepted workout and run today's active session.
+- Preview an accepted workout, see drawings of its exercises, and run today's active session.
 - Inspect completed workout logs, edit/delete manual records, and explicitly save a
   completed lift as a record with a read-only route back to its source.
 - Continue an existing workout without replacing its logged sets, then plan the next
@@ -57,6 +57,7 @@ boundaries.
 - Jetpack Compose with Material 3
 - Navigation Compose
 - Room local persistence
+- Coil for exercise drawings, with memory and disk caches
 - Dagger Hilt with constructor injection for owned production classes
 - Build-variant isolation for debug-only AI providers
 - ML Kit GenAI Prompt API for the optional on-device provider

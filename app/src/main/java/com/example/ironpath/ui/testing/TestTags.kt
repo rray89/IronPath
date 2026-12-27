@@ -46,6 +46,7 @@ object TestTags {
     const val ACTIVE_COMPLETE = "active_complete"
     const val ACTIVE_COMPLETE_CONFIRM = "active_complete_confirm"
     const val ACTIVE_COMPLETE_CANCEL = "active_complete_cancel"
+    const val EXERCISE_MEDIA_DIALOG = "exercise_media_dialog"
     const val WORKOUT_PREVIEW_LOADING = "workout_preview_loading"
 
     fun bottomNav(route: String) = "bottom_nav_$route"

@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools" >
 
+    <!-- Downloads exercise pictures. Everything else in the release build works offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".IronPathApplication"
         android:allowBackup="true"

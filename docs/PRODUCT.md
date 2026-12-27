@@ -16,6 +16,7 @@ and reviewing what was done. It is a portfolio project, not a production fitness
    again when it is accepted.
 2. **It works without an account or a network.** The database on the device is the source of
    truth. An account is optional and never needed to train.
+   Exercise drawings are an extra: without a connection the row shows an icon instead.
 3. **Never lose or replace work silently.** An active workout is not discarded without asking.
    A restore shows a preview first and can be undone once.
 4. **Show what happened.** A missed workout stays not completed. A record comes from a set the
@@ -43,5 +44,6 @@ and reviewing what was done. It is a portfolio project, not a production fitness
 | [V3](ironpath-v3-prd.md) | workout preview, log detail, records saved from a workout |
 | [V4](ironpath-v4-ai-planning-prd.md) | AI planning |
 | [V5](ironpath-v5-menu-account-backup-prd.md) | menu, account and backup |
+| [Exercise pictures](ironpath-exercise-pictures-prd.md) | drawings in the workout preview |
 
 A later PRD replaces an earlier one only where it says so.
