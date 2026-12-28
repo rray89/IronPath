@@ -1,5 +1,7 @@
 package com.example.ironpath.e2e
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -109,6 +111,9 @@ class NextWeekJourneyTest {
         waitForDatabase {
             database.sessionDao().getSetsForExercises(listOf(exercise.id)).single().reps == 5
         }
+        // The screen reads the set through its own flow, which can lag behind the write. Completing
+        // before it catches up opens the "not all sets logged" confirmation instead of Home.
+        waitForSetShownComplete(set.id)
         composeRule.onNodeWithText("COMPLETE WORKOUT").performScrollTo().performClick()
         waitForText("PLAN NEXT WEEK")
         val oldWorkouts = runBlocking { database.planDao().getWorkoutsForPlan("plan-a") }
@@ -248,6 +253,20 @@ class NextWeekJourneyTest {
     private fun waitForTag(tag: String) {
         composeRule.waitUntil(5_000) {
             composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForSetShownComplete(setId: String) {
+        val shownComplete =
+            SemanticsMatcher("set is shown as complete") {
+                it.config.getOrNull(SemanticsProperties.StateDescription)?.endsWith(", complete") ==
+                    true
+            }
+        composeRule.waitUntil(5_000) {
+            composeRule
+                .onAllNodes(hasTestTag(TestTags.set(setId)) and shownComplete)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
         }
     }
 
