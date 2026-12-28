@@ -259,9 +259,8 @@ class NextWeekJourneyTest {
     private fun waitForSetShownComplete(setId: String) {
         val shownComplete =
             SemanticsMatcher("set is shown as complete") {
-                it.config
-                    .getOrNull(SemanticsProperties.StateDescription)
-                    ?.endsWith(", complete") == true
+                it.config.getOrNull(SemanticsProperties.StateDescription)?.endsWith(", complete") ==
+                    true
             }
         composeRule.waitUntil(5_000) {
             composeRule
