@@ -59,6 +59,11 @@ abstract class AuthPreviewAccountBindingsModule {
     ): RemoteBackupStore
 
     @Binds
+    abstract fun bindBackupPhaseRecorder(
+        implementation: LogcatBackupPhaseRecorder
+    ): BackupPhaseRecorder
+
+    @Binds
     @Singleton
     abstract fun bindFirestoreClientFactory(
         implementation: AuthPreviewFirestoreClientFactory

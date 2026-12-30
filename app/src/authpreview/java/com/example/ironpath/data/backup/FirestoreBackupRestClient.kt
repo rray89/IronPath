@@ -37,6 +37,7 @@ class FirestoreBackupRestClient(
     private val token: suspend () -> String,
     private val authorized: () -> Boolean,
     private val endpoint: String = "https://firestore.googleapis.com/v1",
+    private val recorder: BackupPhaseRecorder = BackupPhaseRecorder.None,
 ) : FirestoreBackupClient {
     private val database = "projects/$projectId/databases/(default)"
     private val documents = "$database/documents"
@@ -209,6 +210,14 @@ class FirestoreBackupRestClient(
         path: String,
         body: JsonObject? = null,
         allowMissing: Boolean = false,
+    ): JsonElement? =
+        recorder.measure(BackupPhase.Network) { send(method, path, body, allowMissing) }
+
+    private suspend fun send(
+        method: String,
+        path: String,
+        body: JsonObject?,
+        allowMissing: Boolean,
     ): JsonElement? {
         currentCoroutineContext().ensureActive()
         if (!authorized()) throw CloudBackupFailure(BackupFailureReason.ReauthenticationRequired)

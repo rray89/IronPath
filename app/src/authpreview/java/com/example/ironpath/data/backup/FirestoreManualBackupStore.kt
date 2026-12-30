@@ -19,6 +19,7 @@ constructor(
     private val ids: IdProvider,
     private val time: TimeProvider,
     @param:AuthPreviewAppVersion private val appVersion: String,
+    private val recorder: BackupPhaseRecorder = BackupPhaseRecorder.None,
 ) : RemoteBackupStore {
     private val codec = BackupSnapshotCodec()
 
@@ -82,7 +83,7 @@ constructor(
                                     manifest.number("encodedByteCount").toInt(),
                                     backup.contentDigest,
                                 )
-                            codec.decode(snapshot)
+                            recorder.measure(BackupPhase.Verify) { codec.decode(snapshot) }
                             RemoteBackupRead.Complete(
                                 RemoteBackupArtifact(backup.summary, backup.generation, snapshot)
                             )
