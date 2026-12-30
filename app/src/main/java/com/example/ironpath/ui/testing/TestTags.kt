@@ -37,6 +37,15 @@ object TestTags {
     const val PLAN_REMOTE_AI_LAB = "plan_remote_ai_lab"
     const val PLAN_REMOTE_AI_TOGGLE = "plan_remote_ai_toggle"
     const val PLAN_REMOTE_AI_KEY = "plan_remote_ai_key"
+    const val PLAN_AVOID_EXERCISES = "plan_avoid_exercises"
+    const val PLAN_ADVICE = "plan_advice"
+    const val PLAN_RULES_SUMMARY = "plan_rules_summary"
+    const val PLAN_INJURY_REMINDER = "plan_injury_reminder"
+    const val PLAN_DEFAULT_WEIGHT_NOTICE = "plan_default_weight_notice"
+    const val PLAN_DEFAULT_WEIGHT_TAG = "plan_default_weight_tag"
+    const val PLAN_RULE_BLOCKER = "plan_rule_blocker"
+    const val PLAN_ADJUSTMENT = "plan_adjustment"
+    const val PLAN_NOTICE = "plan_notice"
     const val PLAN_INJURY_NOTES = "plan_injury_notes"
     const val PLAN_PREFERENCES = "plan_preferences"
     const val PLAN_DISLIKES = "plan_dislikes"
@@ -72,7 +81,15 @@ object TestTags {
 
     fun planEquipment(equipment: String) = "plan_equipment_$equipment"
 
-    fun planCaution(caution: String) = "plan_caution_$caution"
+    fun planAreaRule(area: String, rule: String) = "plan_area_${area}_$rule"
+
+    fun planAvoidExercise(exerciseId: String) = "plan_avoid_$exerciseId"
+
+    fun planAdvice(kind: String) = "plan_advice_$kind"
+
+    fun planNumberDown(name: String) = "plan_number_down_$name"
+
+    fun planNumberUp(name: String) = "plan_number_up_$name"
 
     fun planDay(dayOfWeek: Int) = "plan_day_$dayOfWeek"
 

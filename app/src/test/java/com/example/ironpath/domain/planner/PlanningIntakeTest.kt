@@ -1,6 +1,7 @@
 package com.example.ironpath.domain.planner
 
 import com.example.ironpath.testutil.FakeTimeProvider
+import com.example.ironpath.testutil.avoiding
 import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -90,7 +91,7 @@ class PlanningIntakeTest {
                         selectedDays = setOf(1, 4),
                         experience = TrainingExperience.ADVANCED,
                         availableEquipment = setOf(Equipment.BARBELL, Equipment.BENCH),
-                        forbiddenCautionTags = setOf(ExerciseCautionTag.OVERHEAD),
+                        rules = avoiding(ExerciseCautionTag.OVERHEAD),
                         recentTraining =
                             RecentTrainingSummary(
                                 workouts = emptyList(),
@@ -108,7 +109,7 @@ class PlanningIntakeTest {
                 selectedDays = setOf(1, 4),
                 experience = TrainingExperience.ADVANCED,
                 availableEquipment = setOf(Equipment.BARBELL, Equipment.BENCH),
-                forbiddenCautionTags = setOf(ExerciseCautionTag.OVERHEAD),
+                rules = avoiding(ExerciseCautionTag.OVERHEAD),
                 recentExerciseLoads = listOf(recentLoad),
             ),
             request.validationContext(PlanningEngineType.ON_DEVICE_AI),

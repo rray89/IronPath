@@ -1,12 +1,15 @@
 package com.example.ironpath.domain.planner
 
-import com.example.ironpath.testutil.FakeIdProvider
+import com.example.ironpath.testutil.FakePlanningHistory
 import com.example.ironpath.testutil.FakeTimeProvider
+import com.example.ironpath.testutil.avoiding
+import com.example.ironpath.testutil.rulePlanGenerator
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,15 +18,22 @@ class PlanGeneratorTest {
 
     private val timeProvider = FakeTimeProvider()
     private val exerciseCatalog = DefaultExerciseCatalog()
-    private val planFactory = RuleBasedPlanFactory(exerciseCatalog)
-    private val entityMapper = PlanEntityMapper(FakeIdProvider(), timeProvider, exerciseCatalog)
-    private val generator = PlanGenerator(timeProvider, planFactory, entityMapper)
+    private val generator = rulePlanGenerator(timeProvider)
+
+    private fun PlanGenerator.generate(
+        goal: PlanningGoal,
+        selectedDays: Set<Int>,
+        targetWeekStart: LocalDate = nextMonday,
+    ): GeneratedPlan = runBlocking {
+        val result = generate(PlanningIntake(goal, selectedDays), targetWeekStart)
+        (result as PlanGenerationResult.Success).plan
+    }
 
     private val nextMonday: LocalDate =
         timeProvider.today().with(TemporalAdjusters.next(DayOfWeek.MONDAY))
 
     @Test
-    fun `explicit later target week is used by legacy generation`() {
+    fun `explicit later target week is used`() {
         val result =
             generator.generate(
                 PlanningGoal.STRENGTH,
@@ -43,11 +53,7 @@ class PlanGeneratorTest {
                 zoneId = ZoneId.of("America/Vancouver"),
             )
         val result =
-            PlanGenerator(
-                    timeProvider,
-                    planFactory,
-                    PlanEntityMapper(FakeIdProvider(), timeProvider, exerciseCatalog),
-                )
+            rulePlanGenerator(timeProvider)
                 .generate(
                     goal = PlanningGoal.STRENGTH,
                     selectedDays = setOf(1),
@@ -75,17 +81,65 @@ class PlanGeneratorTest {
     }
 
     @Test
-    fun `generate with no selected days preserves an empty weekly plan`() {
-        val result = generator.generate(PlanningGoal.HYPERTROPHY, emptySet())
+    fun `no selected days fails with a message instead of an empty week`() = runBlocking {
+        val result = generator.generate(PlanningIntake(PlanningGoal.HYPERTROPHY, emptySet()))
 
-        assertTrue(result.workouts.isEmpty())
-        assertTrue(result.exercises.isEmpty())
+        assertEquals(
+            PlanGenerationResult.Failure("At least one training day is required"),
+            result,
+        )
     }
 
     @Test
-    fun `generate with all seven days returns seven workouts`() {
-        val result = generator.generate(PlanningGoal.GENERAL_FITNESS, setOf(1, 2, 3, 4, 5, 6, 7))
-        assertEquals(7, result.workouts.size)
+    fun `seven days fail because the week needs a rest day`() = runBlocking {
+        val result =
+            generator.generate(PlanningIntake(PlanningGoal.GENERAL_FITNESS, (1..7).toSet()))
+
+        assertEquals(PlanGenerationResult.Failure("Choose no more than six training days"), result)
+    }
+
+    @Test
+    fun `the setup button follows equipment experience rules and history`() = runBlocking {
+        val history =
+            FakePlanningHistory(
+                RecentTrainingSummary.EMPTY.copy(
+                    exerciseLoads =
+                        listOf(RecentExerciseLoad(ExerciseCatalogIds.HAMMER_CURLS, 14.0))
+                )
+            )
+        val result =
+            rulePlanGenerator(timeProvider, history)
+                .generate(
+                    PlanningIntake(
+                        goal = PlanningGoal.HYPERTROPHY,
+                        selectedDays = setOf(1, 2, 4, 5),
+                        experience = TrainingExperience.BEGINNER,
+                        availableEquipment = setOf(Equipment.DUMBBELL, Equipment.BENCH),
+                        rules = avoiding(ExerciseCautionTag.KNEE),
+                    )
+                ) as PlanGenerationResult.Success
+        val plan = result.plan
+        val entries =
+            plan.exercises.map { requireNotNull(exerciseCatalog.findByNormalizedName(it.name)) }
+
+        assertTrue(entries.all(ExerciseCatalogEntry::beginnerSuitable))
+        assertTrue(entries.none { ExerciseCautionTag.KNEE in it.cautionTags })
+        assertTrue(
+            entries.all {
+                setOf(Equipment.DUMBBELL, Equipment.BENCH).containsAll(it.requiredEquipment)
+            }
+        )
+        val info = requireNotNull(plan.reviewInfo)
+        plan.exercises.forEach { exercise ->
+            if (exercise.name == "Hammer Curls") {
+                assertEquals(14.0, exercise.weightKg, 0.0)
+                assertTrue(exercise.id !in info.defaultWeightExerciseIds)
+            } else {
+                assertEquals(5.0, exercise.weightKg, 0.0)
+                assertTrue(exercise.id in info.defaultWeightExerciseIds)
+            }
+        }
+        assertTrue(plan.exercises.any { it.name == "Hammer Curls" })
     }
 
     // -- day assignment --
@@ -131,11 +185,16 @@ class PlanGeneratorTest {
     // -- template cycling --
 
     @Test
-    fun `generate cycles Strength templates when days exceed pool size of 5`() {
+    fun `six strength days reuse a template without training a muscle two days running`() {
         val result = generator.generate(PlanningGoal.STRENGTH, setOf(1, 2, 3, 4, 5, 6))
-        // Strength has 5 templates: index 5 should cycle back to template 0
-        val titles = result.workouts.map { it.title }
-        assertEquals(titles[0], titles[5]) // day 1 and day 6 should share the same template title
+
+        assertEquals(6, result.workouts.size)
+        assertTrue(result.workouts.map { it.title }.toSet().size <= 5)
+        val restNotices =
+            RulePlanChecker(exerciseCatalog).check(result).notices.filter {
+                it.code == PlanNoticeCode.MUSCLE_REST
+            }
+        assertEquals(emptyList<PlanNotice>(), restNotices)
     }
 
     @Test
@@ -181,7 +240,7 @@ class PlanGeneratorTest {
     fun `every generated exercise round trips through history catalog lookup`() {
         val workouts =
             PlanningGoal.entries.flatMap { goal ->
-                val result = generator.generate(goal, (1..7).toSet())
+                val result = generator.generate(goal, setOf(1, 2, 3, 4, 5, 6))
                 result.workouts.map { workout ->
                     RecentWorkoutSnapshot(
                         title = workout.title,

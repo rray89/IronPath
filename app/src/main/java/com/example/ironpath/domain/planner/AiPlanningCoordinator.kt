@@ -114,7 +114,7 @@ constructor(
                 is PlanningResult.Success -> {
                     when (
                         val validation =
-                            planValidator.validate(
+                            planValidator.adjustAndValidate(
                                 result.draft,
                                 request.validationContext(candidate.type),
                             )

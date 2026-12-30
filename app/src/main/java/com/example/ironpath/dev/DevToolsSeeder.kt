@@ -18,6 +18,7 @@ import com.example.ironpath.data.onboarding.OnboardingRepository
 import com.example.ironpath.data.repository.PlanRepository
 import com.example.ironpath.data.repository.RecordRepository
 import com.example.ironpath.domain.identity.IdProvider
+import com.example.ironpath.domain.planner.PlanningRulesRepository
 import com.example.ironpath.domain.time.TimeProvider
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -37,6 +38,7 @@ constructor(
     private val timeProvider: TimeProvider,
     private val idProvider: IdProvider,
     private val operationGate: AccountSessionOperationGate,
+    private val planningRules: PlanningRulesRepository,
 ) {
 
     /** Seed a 3-day Strength plan where today is one of the workout days. */
@@ -149,6 +151,7 @@ constructor(
             operationGate.withManualOperation(waitForTurn = false, unavailable = false) {
                 backupStore.verifyProfileWritable(expectedProfileGeneration)
                 check(onboardingRepository.reset()) { "Failed to reset onboarding" }
+                check(planningRules.clear()) { "Failed to clear planning rules" }
                 check(
                     backupStore.resetLocalProfile(
                         expectedProfileGeneration = expectedProfileGeneration

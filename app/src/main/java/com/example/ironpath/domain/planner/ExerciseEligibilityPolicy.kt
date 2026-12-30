@@ -7,7 +7,7 @@ enum class ExerciseIneligibilityReason {
     MISSING_EQUIPMENT,
     AI_NOT_ALLOWED,
     BEGINNER_NOT_SUITABLE,
-    FORBIDDEN_MOVEMENT,
+    AVOIDED_BY_USER,
 }
 
 data class ExerciseEligibility(
@@ -42,8 +42,8 @@ class ExerciseEligibilityPolicy @Inject constructor(private val exerciseCatalog:
                     ) {
                         add(ExerciseIneligibilityReason.BEGINNER_NOT_SUITABLE)
                     }
-                    if (entry.cautionTags.any(context.forbiddenCautionTags::contains)) {
-                        add(ExerciseIneligibilityReason.FORBIDDEN_MOVEMENT)
+                    if (entry.isAvoided(context.rules)) {
+                        add(ExerciseIneligibilityReason.AVOIDED_BY_USER)
                     }
                 },
         )

@@ -176,8 +176,10 @@ internal constructor(
                     is OnDeviceDraftMapping.Success -> {
                         when (
                             val validation =
-                                planValidator.validate(
+                                planValidator.adjustAndValidate(
                                     mapping.draft.copy(
+                                        unusedNotes =
+                                            if (shareNotes) emptySet() else intake.writtenNotes(),
                                         providerMetadata =
                                             mapping.draft.providerMetadata.copy(
                                                 sourceLabel = route.option.label,
@@ -243,7 +245,7 @@ internal constructor(
         const val SHARED_NOTES_INSTRUCTION =
             " Use injury notes as conservative context. Interpret exercise preferences and dislikes as " +
                 "soft guidance about which movements to favor or avoid. " +
-                "Equipment and structured movement limits take precedence. " +
+                "Equipment and the user's rules take precedence. " +
                 "Never repeat training notes in the response."
 
         const val GENERATION_TIMEOUT_MILLIS = 60_000L

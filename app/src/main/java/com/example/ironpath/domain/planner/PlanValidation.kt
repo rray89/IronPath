@@ -4,10 +4,8 @@ import com.example.ironpath.domain.time.TimeProvider
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.max
 
 enum class TrainingExperience {
     BEGINNER,
@@ -26,8 +24,9 @@ data class PlanValidationContext(
     val selectedDays: Set<Int>,
     val experience: TrainingExperience,
     val availableEquipment: Set<Equipment>,
-    val forbiddenCautionTags: Set<ExerciseCautionTag> = emptySet(),
+    val rules: PlanningRules = PlanningRules(),
     val recentExerciseLoads: List<RecentExerciseLoad> = emptyList(),
+    val exerciseDislikes: String = "",
 )
 
 internal fun PlanningRequest.validationContext(engineType: PlanningEngineType) =
@@ -37,25 +36,26 @@ internal fun PlanningRequest.validationContext(engineType: PlanningEngineType) =
         selectedDays = selectedDays,
         experience = intake.experience,
         availableEquipment = intake.availableEquipment,
-        forbiddenCautionTags = intake.forbiddenCautionTags,
+        rules = intake.rules,
         recentExerciseLoads = intake.recentTraining.exerciseLoads,
+        exerciseDislikes = intake.exerciseDislikes,
     )
 
+/**
+ * What a plan can hold at all. These catch broken numbers; how much training is sensible is the
+ * user's choice and lives in [PlanningRules].
+ */
 object PlanValidationLimits {
     const val MIN_TRAINING_DAYS = 1
     const val MAX_TRAINING_DAYS = 6
     const val MIN_EXERCISES_PER_DAY = 1
     const val MAX_EXERCISES_PER_DAY = 8
     const val MIN_SETS_PER_EXERCISE = 1
-    const val MAX_SETS_PER_EXERCISE = 6
+    const val MAX_SETS_PER_EXERCISE = 20
     const val MIN_REPS_PER_SET = 1
     const val MAX_REPS_PER_SET = 30
     const val MIN_WEIGHT_KG = 0.0
     const val MAX_WEIGHT_KG = 300.0
-    const val MAX_WEEKLY_SETS = 120
-    const val MAX_WEEKLY_SETS_PER_PRIMARY_MUSCLE = 25
-    const val MAX_LOAD_INCREASE_FRACTION = 0.10
-    const val MIN_LOAD_INCREASE_ALLOWANCE_KG = 2.5
 }
 
 object PlanDraftTextLimits {
@@ -87,11 +87,7 @@ enum class PlanViolationCode {
     MISSING_EQUIPMENT,
     AI_EXERCISE_NOT_ALLOWED,
     BEGINNER_EXERCISE_NOT_ALLOWED,
-    FORBIDDEN_MOVEMENT,
-    WEEKLY_VOLUME_EXCEEDED,
-    MUSCLE_VOLUME_EXCEEDED,
-    INSUFFICIENT_MUSCLE_REST,
-    UNSAFE_LOAD_PROGRESSION,
+    AVOIDED_BY_USER,
     INVALID_PROVIDER_METADATA,
 }
 
@@ -105,7 +101,10 @@ data class PlanViolation(
 sealed interface PlanValidationResult {
     data class Valid(val validatedPlan: ValidatedPlanDraft) : PlanValidationResult
 
-    data class Invalid(val violations: List<PlanViolation>) : PlanValidationResult
+    data class Invalid(
+        val violations: List<PlanViolation>,
+        val notices: List<PlanNotice> = emptyList(),
+    ) : PlanValidationResult
 }
 
 class ValidatedPlanDraft
@@ -113,16 +112,22 @@ private constructor(
     val draft: PlanDraft,
     val context: PlanValidationContext,
     val validatedAt: Instant,
+    val notices: List<PlanNotice>,
 ) {
     internal companion object {
         fun create(
             draft: PlanDraft,
             context: PlanValidationContext,
             validatedAt: Instant,
-        ) = ValidatedPlanDraft(draft, context, validatedAt)
+            notices: List<PlanNotice> = emptyList(),
+        ) = ValidatedPlanDraft(draft, context, validatedAt, notices)
     }
 }
 
+/**
+ * The only way to a [ValidatedPlanDraft]. It blocks plans that are broken or contain something the
+ * user avoids; everything that is a matter of judgement comes back as a [PlanNotice].
+ */
 @Singleton
 class PlanValidator
 @Inject
@@ -130,12 +135,27 @@ constructor(
     private val exerciseCatalog: ExerciseCatalog,
     private val timeProvider: TimeProvider,
     private val exerciseEligibilityPolicy: ExerciseEligibilityPolicy,
+    private val rulesAdjuster: PlanRulesAdjuster,
+    private val planAdvisor: PlanAdvisor,
 ) {
     internal constructor(
         exerciseCatalog: ExerciseCatalog,
         timeProvider: TimeProvider,
-    ) : this(exerciseCatalog, timeProvider, ExerciseEligibilityPolicy(exerciseCatalog))
+    ) : this(
+        exerciseCatalog,
+        timeProvider,
+        ExerciseEligibilityPolicy(exerciseCatalog),
+        PlanRulesAdjuster(exerciseCatalog),
+        PlanAdvisor(exerciseCatalog),
+    )
 
+    /** For provider output: applies the user's rules to the numbers, then validates. */
+    fun adjustAndValidate(
+        draft: PlanDraft,
+        context: PlanValidationContext,
+    ): PlanValidationResult = validate(rulesAdjuster.adjust(draft, context), context)
+
+    /** For the user's own edits: validates the numbers exactly as they are. */
     fun validate(
         draft: PlanDraft,
         context: PlanValidationContext,
@@ -148,15 +168,19 @@ constructor(
         draftSnapshot.workouts.forEach { workout ->
             validateWorkout(draftSnapshot, workout, contextSnapshot, violations)
         }
-        validateWeeklyVolume(draftSnapshot, violations)
-        validateMuscleRest(draftSnapshot, contextSnapshot, violations)
+        val notices = planAdvisor.advise(draftSnapshot, contextSnapshot)
 
         return if (violations.isEmpty()) {
             PlanValidationResult.Valid(
-                ValidatedPlanDraft.create(draftSnapshot, contextSnapshot, timeProvider.now())
+                ValidatedPlanDraft.create(
+                    draftSnapshot,
+                    contextSnapshot,
+                    timeProvider.now(),
+                    notices,
+                )
             )
         } else {
-            PlanValidationResult.Invalid(violations.distinct())
+            PlanValidationResult.Invalid(violations.distinct(), notices)
         }
     }
 
@@ -364,7 +388,7 @@ constructor(
             violations.add(
                 violation(
                     PlanViolationCode.INVALID_SET_COUNT,
-                    "Sets must be between 1 and 6.",
+                    "Sets must be between 1 and 20.",
                     workout,
                     exercise,
                 )
@@ -422,121 +446,6 @@ constructor(
                 )
             )
         }
-
-        validateLoadProgression(workout, exercise, context, violations)
-    }
-
-    private fun validateWeeklyVolume(
-        draft: PlanDraft,
-        violations: MutableList<PlanViolation>,
-    ) {
-        var totalSets = 0
-        val setsByMuscle = mutableMapOf<PrimaryMuscleGroup, Int>()
-
-        draft.workouts.flatMap(WorkoutDraft::exercises).forEach { exercise ->
-            if (
-                exercise.sets !in
-                    PlanValidationLimits.MIN_SETS_PER_EXERCISE..PlanValidationLimits
-                            .MAX_SETS_PER_EXERCISE
-            ) {
-                return@forEach
-            }
-            totalSets += exercise.sets
-            exerciseCatalog.find(exercise.catalogId)?.let { entry ->
-                setsByMuscle[entry.primaryMuscleGroup] =
-                    setsByMuscle.getOrDefault(entry.primaryMuscleGroup, 0) + exercise.sets
-            }
-        }
-
-        if (totalSets > PlanValidationLimits.MAX_WEEKLY_SETS) {
-            violations.add(
-                violation(
-                    PlanViolationCode.WEEKLY_VOLUME_EXCEEDED,
-                    "The draft exceeds the weekly hard-set limit.",
-                )
-            )
-        }
-        setsByMuscle
-            .filterValues { it > PlanValidationLimits.MAX_WEEKLY_SETS_PER_PRIMARY_MUSCLE }
-            .forEach { (muscle, _) ->
-                violations.add(
-                    violation(
-                        PlanViolationCode.MUSCLE_VOLUME_EXCEEDED,
-                        "The draft has too many weekly sets for ${muscle.name.lowercase()}.",
-                    )
-                )
-            }
-    }
-
-    private fun validateMuscleRest(
-        draft: PlanDraft,
-        context: PlanValidationContext,
-        violations: MutableList<PlanViolation>,
-    ) {
-        val validWeek = context.expectedTargetWeekStart..context.expectedTargetWeekStart.plusDays(6)
-        val workoutsWithMuscles =
-            draft.workouts
-                .filter { it.dayOfWeek in 1..7 && it.scheduledDate in validWeek }
-                .sortedBy(WorkoutDraft::scheduledDate)
-                .map { workout ->
-                    workout to
-                        workout.exercises
-                            .mapNotNull { exerciseCatalog.find(it.catalogId)?.primaryMuscleGroup }
-                            .filterNot {
-                                it == PrimaryMuscleGroup.CORE || it == PrimaryMuscleGroup.FULL_BODY
-                            }
-                            .toSet()
-                }
-
-        workoutsWithMuscles.forEachIndexed { index, (workout, muscles) ->
-            workoutsWithMuscles.drop(index + 1).forEach { (laterWorkout, laterMuscles) ->
-                val daysApart =
-                    ChronoUnit.DAYS.between(workout.scheduledDate, laterWorkout.scheduledDate)
-                if (daysApart > 1L) return@forEach
-
-                muscles.intersect(laterMuscles).forEach { muscle ->
-                    violations.add(
-                        violation(
-                            PlanViolationCode.INSUFFICIENT_MUSCLE_REST,
-                            "Schedule a full rest day between ${muscle.name.lowercase()} workouts.",
-                            laterWorkout,
-                        )
-                    )
-                }
-            }
-        }
-    }
-
-    private fun validateLoadProgression(
-        workout: WorkoutDraft,
-        exercise: ExerciseDraft,
-        context: PlanValidationContext,
-        violations: MutableList<PlanViolation>,
-    ) {
-        if (!exercise.targetWeightKg.isFinite() || exercise.targetWeightKg < 0) return
-
-        val recentMax =
-            context.recentExerciseLoads
-                .asSequence()
-                .filter { it.catalogId == exercise.catalogId }
-                .map(RecentExerciseLoad::maxWeightKg)
-                .filter { it.isFinite() && it >= 0 }
-                .maxOrNull() ?: return
-        val allowedIncrease =
-            max(
-                PlanValidationLimits.MIN_LOAD_INCREASE_ALLOWANCE_KG,
-                recentMax * PlanValidationLimits.MAX_LOAD_INCREASE_FRACTION,
-            )
-        if (exercise.targetWeightKg > recentMax + allowedIncrease + DOUBLE_TOLERANCE) {
-            violations.add(
-                violation(
-                    PlanViolationCode.UNSAFE_LOAD_PROGRESSION,
-                    "Target weight increases too quickly from recent history.",
-                    workout,
-                    exercise,
-                )
-            )
-        }
     }
 
     private fun violation(
@@ -551,10 +460,6 @@ constructor(
             workoutDay = workout?.dayOfWeek,
             exerciseCatalogId = exercise?.catalogId,
         )
-
-    private companion object {
-        const val DOUBLE_TOLERANCE = 0.000_001
-    }
 }
 
 private fun ExerciseIneligibilityReason.violationFor(
@@ -570,9 +475,9 @@ private fun ExerciseIneligibilityReason.violationFor(
         ExerciseIneligibilityReason.BEGINNER_NOT_SUITABLE ->
             PlanViolationCode.BEGINNER_EXERCISE_NOT_ALLOWED to
                 "${entry.displayName} is not available in beginner drafts."
-        ExerciseIneligibilityReason.FORBIDDEN_MOVEMENT ->
-            PlanViolationCode.FORBIDDEN_MOVEMENT to
-                "${entry.displayName} conflicts with a forbidden movement."
+        ExerciseIneligibilityReason.AVOIDED_BY_USER ->
+            PlanViolationCode.AVOIDED_BY_USER to
+                "You chose to avoid ${entry.displayName}. Change it in Your Rules to include it."
     }
 
 private fun PlanDraft.validationSnapshot() =
@@ -593,6 +498,8 @@ private fun PlanDraft.validationSnapshot() =
             providerMetadata.copy(
                 sharedTrainingNotesEvidence = providerMetadata.sharedTrainingNotesEvidence.toList()
             ),
+        adjustments = adjustments.toList(),
+        unusedNotes = unusedNotes.toSet(),
     )
 
 internal fun String.normalizedModelText(maxLength: Int): String =
@@ -606,6 +513,5 @@ private fun PlanValidationContext.validationSnapshot() =
     copy(
         selectedDays = selectedDays.toSet(),
         availableEquipment = availableEquipment.toSet(),
-        forbiddenCautionTags = forbiddenCautionTags.toSet(),
         recentExerciseLoads = recentExerciseLoads.map { it.copy() },
     )

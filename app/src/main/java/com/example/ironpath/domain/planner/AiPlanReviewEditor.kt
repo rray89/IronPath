@@ -7,6 +7,7 @@ sealed interface AiPlanDraftReviewState {
     val draft: PlanDraft
     val context: PlanValidationContext
     val violations: List<PlanViolation>
+    val notices: List<PlanNotice>
     val canAccept: Boolean
 
     data class Valid(
@@ -17,6 +18,9 @@ sealed interface AiPlanDraftReviewState {
             get() = validatedPlan.draft
 
         override val violations: List<PlanViolation> = emptyList()
+        override val notices: List<PlanNotice>
+            get() = validatedPlan.notices
+
         override val canAccept: Boolean = true
     }
 
@@ -24,6 +28,7 @@ sealed interface AiPlanDraftReviewState {
         override val draft: PlanDraft,
         override val context: PlanValidationContext,
         override val violations: List<PlanViolation>,
+        override val notices: List<PlanNotice> = emptyList(),
     ) : AiPlanDraftReviewState {
         override val canAccept: Boolean = false
     }
@@ -66,7 +71,9 @@ constructor(
             state,
             state.draft.replaceWorkout(
                 workoutIndex,
-                workout.copy(exercises = workout.exercises + exercise),
+                workout.copy(
+                    exercises = workout.exercises + exercise.copy(isDefaultWeight = false)
+                ),
             ),
         )
     }
@@ -92,12 +99,23 @@ constructor(
         }
 
         val exercises =
-            workout.exercises.toMutableList().apply { this[exerciseIndex] = replacement }
+            workout.exercises.toMutableList().apply {
+                this[exerciseIndex] = replacement.keepingDefaultWeightOf(this[exerciseIndex])
+            }
         return revalidate(
             state,
             state.draft.replaceWorkout(workoutIndex, workout.copy(exercises = exercises)),
         )
     }
+
+    /** A default weight stops being a default once the user changes it or the exercise. */
+    private fun ExerciseDraft.keepingDefaultWeightOf(original: ExerciseDraft): ExerciseDraft =
+        copy(
+            isDefaultWeight =
+                original.isDefaultWeight &&
+                    catalogId == original.catalogId &&
+                    targetWeightKg == original.targetWeightKg
+        )
 
     private fun ExerciseDraft.isEligible(context: PlanValidationContext): Boolean =
         exerciseEligibilityPolicy.evaluate(catalogId, context)?.isEligible == true
@@ -117,6 +135,7 @@ constructor(
                     draft = editedDraft,
                     context = previous.context,
                     violations = result.violations,
+                    notices = result.notices,
                 )
         }
 

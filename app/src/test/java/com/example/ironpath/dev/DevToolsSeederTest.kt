@@ -17,8 +17,12 @@ import com.example.ironpath.data.local.entity.WorkoutLog
 import com.example.ironpath.data.onboarding.OnboardingRepository
 import com.example.ironpath.data.repository.PlanRepository
 import com.example.ironpath.data.repository.RecordRepository
+import com.example.ironpath.domain.planner.ExerciseCautionTag
+import com.example.ironpath.domain.planner.PlanningRules
 import com.example.ironpath.testutil.FakeIdProvider
+import com.example.ironpath.testutil.FakePlanningRulesRepository
 import com.example.ironpath.testutil.FakeTimeProvider
+import com.example.ironpath.testutil.avoiding
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -235,6 +239,7 @@ class DevToolsSeederTest {
             }
 
         seeder().clearAllData(7)
+        assertEquals(PlanningRules(), planningRules.rules.value.rules)
 
         assertEquals(listOf("guard", "onboarding", "room"), operations)
     }
@@ -324,6 +329,8 @@ class DevToolsSeederTest {
         coVerify(exactly = 1) { backupStore.resetLocalProfile() }
     }
 
+    private val planningRules = FakePlanningRulesRepository(avoiding(ExerciseCautionTag.KNEE))
+
     private fun seeder(
         timeProvider: FakeTimeProvider = FakeTimeProvider(),
         idProvider: FakeIdProvider = FakeIdProvider(),
@@ -338,6 +345,7 @@ class DevToolsSeederTest {
             timeProvider = timeProvider,
             idProvider = idProvider,
             operationGate = operationGate,
+            planningRules = planningRules,
         )
 
     private companion object {

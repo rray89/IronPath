@@ -3,9 +3,15 @@ package com.example.ironpath.ui.screens.plan
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ironpath.domain.planner.AdviceKind
+import com.example.ironpath.domain.planner.AdviceSetting
 import com.example.ironpath.domain.planner.AiPlanningCoordinator
 import com.example.ironpath.domain.planner.AiPlanningOutcome
+import com.example.ironpath.domain.planner.AreaRule
 import com.example.ironpath.domain.planner.Equipment
+import com.example.ironpath.domain.planner.ExerciseCatalog
+import com.example.ironpath.domain.planner.ExerciseCatalogEntry
+import com.example.ironpath.domain.planner.ExerciseCatalogId
 import com.example.ironpath.domain.planner.ExerciseCautionTag
 import com.example.ironpath.domain.planner.OnDevicePlanPromptBuilder.Companion.MAX_INTAKE_TEXT_LENGTH
 import com.example.ironpath.domain.planner.OnDevicePlanPromptBuilder.Companion.MAX_PREFERENCE_TEXT_LENGTH
@@ -17,6 +23,8 @@ import com.example.ironpath.domain.planner.PlanningHistoryProvider
 import com.example.ironpath.domain.planner.PlanningIntake
 import com.example.ironpath.domain.planner.PlanningProgress
 import com.example.ironpath.domain.planner.PlanningRequest
+import com.example.ironpath.domain.planner.PlanningRules
+import com.example.ironpath.domain.planner.PlanningRulesRepository
 import com.example.ironpath.domain.planner.RemotePlanningExperiment
 import com.example.ironpath.domain.planner.RemotePlanningExperimentState
 import com.example.ironpath.domain.planner.TrainingExperience
@@ -39,16 +47,25 @@ data class PlannerIntakeUiState(
     val selectedDays: Set<Int> = emptySet(),
     val experience: TrainingExperience = TrainingExperience.INTERMEDIATE,
     val availableEquipment: Set<Equipment> = Equipment.entries.toSet(),
-    val forbiddenCautionTags: Set<ExerciseCautionTag> = emptySet(),
+    val rules: PlanningRules = PlanningRules(),
+    /** False until the saved rules are read, so no plan can be made without them. */
+    val rulesLoaded: Boolean = true,
+    val rulesMessage: String? = null,
     val injuryNotes: String = "",
     val exercisePreferences: String = "",
     val exerciseDislikes: String = "",
     val daySelectionMessage: String? = null,
 ) {
+    /** Notes never become a limit by themselves, so point this out before generating. */
+    val showInjuryNotesReminder: Boolean
+        get() = injuryNotes.isNotBlank() && !rules.hasLimits
+
     val canGenerateRuleBased: Boolean
         get() =
-            selectedDays.size in
-                PlanValidationLimits.MIN_TRAINING_DAYS..PlanValidationLimits.MAX_TRAINING_DAYS &&
+            rulesLoaded &&
+                selectedDays.size in
+                    PlanValidationLimits.MIN_TRAINING_DAYS..PlanValidationLimits
+                            .MAX_TRAINING_DAYS &&
                 selectedDays.all { it in 1..7 }
 
     val canGenerateWithAi: Boolean
@@ -60,7 +77,7 @@ data class PlannerIntakeUiState(
             selectedDays = selectedDays,
             experience = experience,
             availableEquipment = availableEquipment,
-            forbiddenCautionTags = forbiddenCautionTags,
+            rules = rules,
             injuryNotes =
                 if (keepFullNotes) injuryNotes else injuryNotes.take(MAX_INTAKE_TEXT_LENGTH),
             exercisePreferences =
@@ -99,6 +116,8 @@ constructor(
     private val planningHistoryProvider: PlanningHistoryProvider,
     private val timeProvider: TimeProvider,
     private val remotePlanningExperiment: RemotePlanningExperiment,
+    private val planningRulesRepository: PlanningRulesRepository,
+    exerciseCatalog: ExerciseCatalog,
 ) : ViewModel() {
     private val _intakeState = MutableStateFlow(restoredState())
     val intakeState: StateFlow<PlannerIntakeUiState> = _intakeState.asStateFlow()
@@ -115,12 +134,28 @@ constructor(
     private var generationJob: Job? = null
     private var currentRequestId = 0L
 
+    val avoidableExercises: List<ExerciseCatalogEntry> =
+        exerciseCatalog.entries.sortedBy(ExerciseCatalogEntry::displayName)
+
     val aiAvailable: Boolean = aiPlanningCoordinator.aiAvailable
 
     private var observedConfiguration = remotePlanningExperiment.state.value
 
     init {
         viewModelScope.launch { remotePlanningExperiment.state.collect { configurationChanged() } }
+        viewModelScope.launch {
+            planningRulesRepository.rules.collect { saved ->
+                updateIntake {
+                    copy(
+                        rules = saved.rules,
+                        rulesLoaded = true,
+                        rulesMessage =
+                            "Your saved rules could not be read. Set them again before planning."
+                                .takeUnless { saved.readable },
+                    )
+                }
+            }
+        }
     }
 
     private fun configurationChanged() {
@@ -177,12 +212,33 @@ constructor(
         )
     }
 
-    fun toggleCautionTag(tag: ExerciseCautionTag) = updateIntake {
-        copy(
-            forbiddenCautionTags =
-                if (tag in forbiddenCautionTags) forbiddenCautionTags - tag
-                else forbiddenCautionTags + tag
-        )
+    fun setAreaRule(area: ExerciseCautionTag, rule: AreaRule) = updateRules {
+        it.withArea(area, rule)
+    }
+
+    fun setExerciseAvoided(id: ExerciseCatalogId, avoided: Boolean) = updateRules {
+        it.withAvoidedExercise(id, avoided)
+    }
+
+    fun setGoLightReduction(percent: Int) = updateRules { it.withGoLightReduction(percent) }
+
+    fun setAdvice(kind: AdviceKind, setting: AdviceSetting) = updateRules {
+        it.withAdvice(kind, setting)
+    }
+
+    fun resetAdvice() = updateRules(PlanningRules::withDefaultAdvice)
+
+    /** The saved copy is the only source: the screen changes once the new rules are stored. */
+    private fun updateRules(transform: (PlanningRules) -> PlanningRules) {
+        viewModelScope.launch {
+            if (!planningRulesRepository.update(transform)) {
+                _intakeState.update {
+                    it.copy(
+                        rulesMessage = "Could not save that rule, so it is not in use. Try again."
+                    )
+                }
+            }
+        }
     }
 
     fun setInjuryNotes(notes: String) = updateIntake {
@@ -356,7 +412,14 @@ constructor(
 
     fun resetAfterAcceptance() {
         resetGenerationState()
-        _intakeState.value = PlannerIntakeUiState()
+        // The rules outlive the week. Everything else starts fresh.
+        _intakeState.update {
+            PlannerIntakeUiState(
+                rules = it.rules,
+                rulesLoaded = it.rulesLoaded,
+                rulesMessage = it.rulesMessage,
+            )
+        }
         persist(_intakeState.value)
     }
 
@@ -404,14 +467,13 @@ constructor(
         savedStateHandle[KEY_DAYS] = ArrayList(state.selectedDays.sorted())
         savedStateHandle[KEY_EXPERIENCE] = state.experience.name
         savedStateHandle[KEY_EQUIPMENT] = ArrayList(state.availableEquipment.map { it.name })
-        savedStateHandle[KEY_CAUTIONS] = ArrayList(state.forbiddenCautionTags.map { it.name })
         savedStateHandle[KEY_INJURY_NOTES] = state.injuryNotes
         savedStateHandle[KEY_PREFERENCES] = state.exercisePreferences
         savedStateHandle[KEY_DISLIKES] = state.exerciseDislikes
     }
 
     private fun restoredState(): PlannerIntakeUiState {
-        val defaults = PlannerIntakeUiState()
+        val defaults = PlannerIntakeUiState(rulesLoaded = false)
         return defaults.copy(
             goal = enumValueOrDefault(savedStateHandle[KEY_GOAL], defaults.goal),
             selectedDays =
@@ -419,7 +481,6 @@ constructor(
             experience = enumValueOrDefault(savedStateHandle[KEY_EXPERIENCE], defaults.experience),
             availableEquipment =
                 restoredEnumSet<Equipment>(KEY_EQUIPMENT) ?: defaults.availableEquipment,
-            forbiddenCautionTags = restoredEnumSet<ExerciseCautionTag>(KEY_CAUTIONS).orEmpty(),
             injuryNotes = savedStateHandle[KEY_INJURY_NOTES] ?: "",
             exercisePreferences = savedStateHandle[KEY_PREFERENCES] ?: "",
             exerciseDislikes = savedStateHandle[KEY_DISLIKES] ?: "",
@@ -441,7 +502,6 @@ constructor(
         const val KEY_DAYS = "planner_intake_days"
         const val KEY_EXPERIENCE = "planner_intake_experience"
         const val KEY_EQUIPMENT = "planner_intake_equipment"
-        const val KEY_CAUTIONS = "planner_intake_cautions"
         const val KEY_INJURY_NOTES = "planner_intake_injury_notes"
         const val KEY_PREFERENCES = "planner_intake_preferences"
         const val KEY_DISLIKES = "planner_intake_dislikes"

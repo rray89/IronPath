@@ -22,7 +22,7 @@ constructor(
 
         val startedAt = TimeSource.Monotonic.markNow()
         val draftResult =
-            planFactory.createConstraintAware(
+            planFactory.create(
                 request = request,
                 providerMetadata =
                     PlanningProviderMetadata(
@@ -44,7 +44,8 @@ constructor(
                     )
             )
         return when (
-            val validation = planValidator.validate(completedDraft, request.validationContext(type))
+            val validation =
+                planValidator.adjustAndValidate(completedDraft, request.validationContext(type))
         ) {
             is PlanValidationResult.Valid -> PlanningResult.Success(validation.validatedPlan.draft)
             is PlanValidationResult.Invalid ->
@@ -63,25 +64,48 @@ internal sealed interface RuleBasedDraftResult {
     data class Failure(val violations: List<String>) : RuleBasedDraftResult
 }
 
+/**
+ * Builds a week from fixed templates, without AI. It reads the same intake and rules as the AI
+ * planners: ineligible exercises are swapped for the same muscle, exercise names in the preference
+ * and dislike notes steer the choice, and the result stays inside the user's own suggestions.
+ */
 @Singleton
 class RuleBasedPlanFactory
 @Inject
 constructor(
     private val exerciseCatalog: ExerciseCatalog,
     private val exerciseEligibilityPolicy: ExerciseEligibilityPolicy,
+    private val notesMatcher: TrainingNotesMatcher,
+    private val rulesAdjuster: PlanRulesAdjuster,
 ) {
     internal constructor(
         exerciseCatalog: ExerciseCatalog
-    ) : this(exerciseCatalog, ExerciseEligibilityPolicy(exerciseCatalog))
+    ) : this(
+        exerciseCatalog,
+        ExerciseEligibilityPolicy(exerciseCatalog),
+        TrainingNotesMatcher(exerciseCatalog),
+        PlanRulesAdjuster(exerciseCatalog),
+    )
 
-    /** Legacy local planner path. AI/fallback callers must use [createConstraintAware]. */
-    fun create(
+    internal fun create(
         request: PlanningRequest,
         providerMetadata: PlanningProviderMetadata,
-    ): PlanDraft {
+    ): RuleBasedDraftResult {
+        val context = request.validationContext(PlanningEngineType.RULE_BASED)
+        val rules = context.rules
+        val choice =
+            ExerciseChoice(
+                eligible = exerciseEligibilityPolicy.eligibleEntries(context),
+                preferred = notesMatcher.preferred(request.intake.exercisePreferences),
+                disliked = notesMatcher.disliked(request.intake.exerciseDislikes),
+            )
+        if (choice.eligible.isEmpty()) return RuleBasedDraftResult.Failure(listOf(NOTHING_FITS))
+
+        val adjustments = mutableListOf<String>()
         val sortedDays = request.selectedDays.sorted()
-        val templates = RuleBasedWorkoutTemplates.forGoal(request.goal, sortedDays.size)
-        val workouts =
+        val restDays = rules.activeLimit(AdviceKind.MUSCLE_REST_DAYS) ?: 0
+        val templates = selectTemplates(request.goal, sortedDays, restDays)
+        val filled =
             sortedDays.mapIndexed { index, dayOfWeek ->
                 val template = templates[index]
                 WorkoutDraft(
@@ -89,130 +113,179 @@ constructor(
                     scheduledDate = request.targetWeekStart.plusDays((dayOfWeek - 1).toLong()),
                     title = template.title,
                     exercises =
-                        template.exercises.map { exercise ->
-                            // Trusted templates must never drift away from the canonical catalog.
-                            exerciseCatalog.require(exercise.catalogId)
-                            ExerciseDraft(
-                                catalogId = exercise.catalogId,
-                                sets = exercise.sets,
-                                reps = exercise.reps,
-                                targetWeightKg = exercise.weightKg,
-                            )
+                        fill(template, dayOfWeek, choice, adjustments).map {
+                            it.startingFrom(context.recentExerciseLoads)
                         },
                 )
             }
+        val workouts =
+            fillEmptyDays(filled, choice, restDays, context.recentExerciseLoads, adjustments)
 
-        return PlanDraft(
-            targetWeekStart = request.targetWeekStart,
-            workouts = workouts,
-            providerMetadata = providerMetadata,
-        )
+        // Go light reduces the template's own sets first, then the suggestions trim what is left.
+        val lightened =
+            rulesAdjuster.adjustTemplate(
+                PlanDraft(
+                    targetWeekStart = request.targetWeekStart,
+                    workouts = workouts,
+                    providerMetadata = providerMetadata,
+                    adjustments = adjustments.distinct(),
+                    unusedNotes = unusedNotes(request.intake),
+                ),
+                context,
+            )
+        return RuleBasedDraftResult.Success(followSuggestions(lightened, rules))
     }
 
-    internal fun createConstraintAware(
-        request: PlanningRequest,
-        providerMetadata: PlanningProviderMetadata,
-    ): RuleBasedDraftResult {
-        val context = request.validationContext(PlanningEngineType.RULE_BASED)
-        val eligibleEntries = exerciseEligibilityPolicy.eligibleEntries(context)
-        val warnings = mutableListOf<String>()
-        val emptyDays = mutableListOf<Int>()
-        val sortedDays = request.selectedDays.sorted()
-        val templates = selectRecoveryAwareTemplates(request.goal, sortedDays)
-        val workouts =
-            sortedDays.mapIndexed { index, dayOfWeek ->
-                val template = templates[index]
-                val usedIds = mutableSetOf<ExerciseCatalogId>()
-                val exercises =
-                    template.exercises.mapNotNull { prescription ->
-                        val original = exerciseCatalog.require(prescription.catalogId)
-                        val originalIsEligible =
-                            exerciseEligibilityPolicy.evaluate(original, context).isEligible &&
-                                original.id !in usedIds
-                        val selected =
-                            if (originalIsEligible) {
-                                original
-                            } else {
-                                eligibleEntries.firstOrNull { candidate ->
-                                    candidate.primaryMuscleGroup == original.primaryMuscleGroup &&
-                                        candidate.id !in usedIds
-                                }
-                            }
+    private data class ExerciseChoice(
+        val eligible: List<ExerciseCatalogEntry>,
+        val preferred: Set<ExerciseCatalogEntry>,
+        val disliked: Set<ExerciseCatalogEntry>,
+    )
 
-                        if (selected == null) {
-                            warnings +=
-                                "Removed ${original.displayName} because no catalog exercise " +
-                                    "matched this intake."
-                            null
-                        } else {
-                            usedIds += selected.id
-                            if (selected.id != original.id) {
-                                warnings +=
-                                    "Replaced ${original.displayName} with ${selected.displayName} " +
-                                        "to match this intake."
-                            }
-                            ExerciseDraft(
-                                catalogId = selected.id,
-                                sets = prescription.sets,
-                                reps = prescription.reps,
-                                targetWeightKg =
-                                    prescription.targetWeightFor(original, selected, request),
-                            )
-                        }
-                    }
-                if (exercises.isEmpty()) emptyDays += dayOfWeek
-                WorkoutDraft(
-                    dayOfWeek = dayOfWeek,
-                    scheduledDate = request.targetWeekStart.plusDays((dayOfWeek - 1).toLong()),
-                    title = template.title,
-                    exercises = exercises,
-                )
+    private fun fill(
+        template: RuleBasedWorkoutTemplate,
+        dayOfWeek: Int,
+        choice: ExerciseChoice,
+        adjustments: MutableList<String>,
+    ): List<ExerciseDraft> {
+        val used = mutableSetOf<ExerciseCatalogEntry>()
+        return template.exercises.mapNotNull { prescription ->
+            val original = exerciseCatalog.require(prescription.catalogId)
+            val options =
+                choice.eligible.filter {
+                    it.primaryMuscleGroup == original.primaryMuscleGroup && it !in used
+                }
+            val selected =
+                options
+                    .firstOrNull { it in choice.preferred && it !in choice.disliked }
+                    ?.takeUnless { original in options && original in choice.preferred }
+                    ?: original.takeIf { it in options && it !in choice.disliked }
+                    ?: options.firstOrNull { it !in choice.disliked }
+                    ?: original.takeIf { it in options }
+                    ?: options.firstOrNull()
+
+            val day = dayOfWeek.dayName()
+            if (selected == null) {
+                adjustments +=
+                    "$day: left out ${original.displayName}. No other " +
+                        "${original.primaryMuscleGroup.label().lowercase()} exercise fits your rules, " +
+                        "equipment and experience."
+                return@mapNotNull null
             }
-
-        if (emptyDays.isNotEmpty()) {
-            return RuleBasedDraftResult.Failure(
-                listOf(
-                    "No catalog exercises satisfy the intake for workout day " +
-                        emptyDays.joinToString().plus(".")
-                )
+            used += selected
+            if (selected != original) {
+                val reason =
+                    when {
+                        original !in choice.eligible ->
+                            "to fit your rules, equipment and experience"
+                        original in choice.disliked -> "because of your exercise dislikes"
+                        selected in choice.preferred -> "because of your exercise preferences"
+                        else -> "so no exercise repeats"
+                    }
+                adjustments +=
+                    "$day: ${selected.displayName} instead of ${original.displayName} $reason."
+            }
+            ExerciseDraft(
+                catalogId = selected.id,
+                sets = prescription.sets,
+                reps = prescription.reps,
+                targetWeightKg = 0.0,
             )
         }
-
-        val volumeAdjustedWorkouts = capRepeatedMuscleVolume(workouts, warnings)
-        return RuleBasedDraftResult.Success(
-            PlanDraft(
-                targetWeekStart = request.targetWeekStart,
-                workouts = volumeAdjustedWorkouts,
-                warnings = warnings,
-                providerMetadata = providerMetadata,
-            )
-        )
     }
 
-    private fun selectRecoveryAwareTemplates(
+    /**
+     * Avoiding a whole area can empty a day, such as shoulder work in a mobility template. Fill it
+     * with what is still allowed rather than failing the week.
+     */
+    private fun fillEmptyDays(
+        workouts: List<WorkoutDraft>,
+        choice: ExerciseChoice,
+        restDays: Int,
+        recentLoads: List<RecentExerciseLoad>,
+        adjustments: MutableList<String>,
+    ): List<WorkoutDraft> {
+        val result = workouts.toMutableList()
+        workouts.forEachIndexed { index, workout ->
+            if (workout.exercises.isNotEmpty()) return@forEachIndexed
+            val nearbyMuscles =
+                result
+                    .filter {
+                        it !== workout &&
+                            kotlin.math.abs(it.dayOfWeek - workout.dayOfWeek) <= restDays
+                    }
+                    .flatMap { it.trainingMuscles(exerciseCatalog) }
+                    .toSet()
+            val replacements =
+                choice.eligible
+                    .sortedWith(
+                        compareBy(
+                            { it in choice.disliked },
+                            { it.primaryMuscleGroup in nearbyMuscles },
+                            { it !in choice.preferred },
+                        )
+                    )
+                    .distinctBy(ExerciseCatalogEntry::primaryMuscleGroup)
+                    .take(FILLED_DAY_EXERCISES)
+            adjustments +=
+                "${workout.dayOfWeek.dayName()}: nothing in ${workout.title} fits your rules, so " +
+                    "this day uses ${replacements.joinToString(" and ") { it.displayName }}."
+            result[index] =
+                workout.copy(
+                    title = FILLED_DAY_TITLE,
+                    exercises =
+                        replacements.map { entry ->
+                            ExerciseDraft(
+                                    catalogId = entry.id,
+                                    sets = FILLED_DAY_SETS,
+                                    reps =
+                                        if (entry.id == ExerciseCatalogIds.PLANK_HOLD) 1
+                                        else FILLED_DAY_REPS,
+                                    targetWeightKg = 0.0,
+                                )
+                                .startingFrom(recentLoads)
+                        },
+                )
+        }
+        return result
+    }
+
+    private fun ExerciseDraft.startingFrom(recentLoads: List<RecentExerciseLoad>): ExerciseDraft =
+        exerciseCatalog.require(catalogId).startingLoad(recentLoads).let {
+            copy(targetWeightKg = it.weightKg, isDefaultWeight = it.isDefault)
+        }
+
+    /** Keeps the asked number of days between the same muscles, or as many as the week allows. */
+    private fun selectTemplates(
         goal: PlanningGoal,
         sortedDays: List<Int>,
+        restDays: Int,
     ): List<RuleBasedWorkoutTemplate> {
         val pool = RuleBasedWorkoutTemplates.poolForGoal(goal)
+        return (restDays downTo 1).firstNotNullOfOrNull { rest ->
+            templatesWithRest(pool, sortedDays, rest)
+        } ?: sortedDays.indices.map { pool[it % pool.size] }
+    }
+
+    private fun templatesWithRest(
+        pool: List<RuleBasedWorkoutTemplate>,
+        sortedDays: List<Int>,
+        restDays: Int,
+    ): List<RuleBasedWorkoutTemplate>? {
         val selected = mutableListOf<RuleBasedWorkoutTemplate>()
 
         fun search(index: Int): Boolean {
             if (index == sortedDays.size) return true
-            val previous = selected.lastOrNull()
-            val isAdjacent = index > 0 && sortedDays[index] - sortedDays[index - 1] == 1
-            val orderedCandidates =
-                pool.indices.map { offset -> pool[(index + offset) % pool.size] }
-            orderedCandidates.forEach { candidate ->
-                if (
-                    isAdjacent &&
-                        previous != null &&
-                        previous
-                            .trainingMuscles()
-                            .intersect(candidate.trainingMuscles())
-                            .isNotEmpty()
-                ) {
-                    return@forEach
-                }
+            val restingMuscles =
+                selected
+                    .filterIndexed { earlier, _ ->
+                        sortedDays[index] - sortedDays[earlier] <= restDays
+                    }
+                    .flatMap { it.trainingMuscles() }
+                    .toSet()
+            for (offset in pool.indices) {
+                val candidate = pool[(index + offset) % pool.size]
+                if (candidate.trainingMuscles().any(restingMuscles::contains)) continue
                 selected += candidate
                 if (search(index + 1)) return true
                 selected.removeAt(selected.lastIndex)
@@ -220,8 +293,7 @@ constructor(
             return false
         }
 
-        check(search(0)) { "No recovery-aware template ordering exists for $goal and $sortedDays" }
-        return selected.toList()
+        return selected.takeIf { search(0) }
     }
 
     private fun RuleBasedWorkoutTemplate.trainingMuscles(): Set<PrimaryMuscleGroup> =
@@ -230,58 +302,63 @@ constructor(
             .filterNot { it == PrimaryMuscleGroup.CORE || it == PrimaryMuscleGroup.FULL_BODY }
             .toSet()
 
-    private fun capRepeatedMuscleVolume(
-        workouts: List<WorkoutDraft>,
-        warnings: MutableList<String>,
-    ): List<WorkoutDraft> {
-        val adjusted = workouts.toMutableList()
-        val setsByMuscle =
-            workouts
-                .flatMap(WorkoutDraft::exercises)
-                .groupBy { exerciseCatalog.require(it.catalogId).primaryMuscleGroup }
-                .mapValues { (_, exercises) -> exercises.sumOf(ExerciseDraft::sets) }
+    /** The app writes this plan itself, so it has no reason to go over the user's suggestions. */
+    private fun followSuggestions(draft: PlanDraft, rules: PlanningRules): PlanDraft {
+        val adjustments = draft.adjustments.toMutableList()
+        var workouts = draft.workouts
+        fun trim(limit: Int, message: String, matches: (ExerciseDraft) -> Boolean) {
+            val trimmed = workouts.trimSets(limit, matches)
+            if (trimmed != workouts) adjustments += message
+            workouts = trimmed
+        }
 
-        setsByMuscle.forEach { (muscle, totalSets) ->
-            var excess = totalSets - PlanValidationLimits.MAX_WEEKLY_SETS_PER_PRIMARY_MUSCLE
-            if (excess <= 0) return@forEach
-
-            for (workoutIndex in adjusted.indices.reversed()) {
-                val workout = adjusted[workoutIndex]
-                val exercises = workout.exercises.toMutableList()
-                for (exerciseIndex in exercises.indices.reversed()) {
-                    val exercise = exercises[exerciseIndex]
-                    if (exerciseCatalog.require(exercise.catalogId).primaryMuscleGroup != muscle) {
-                        continue
-                    }
-                    val reduction = minOf(excess, exercise.sets - 1)
-                    if (reduction > 0) {
-                        exercises[exerciseIndex] = exercise.copy(sets = exercise.sets - reduction)
-                        excess -= reduction
-                    }
-                    if (excess == 0) break
+        rules.activeLimit(AdviceKind.SETS_PER_EXERCISE)?.let { limit ->
+            val capped =
+                workouts.map { workout ->
+                    workout.copy(
+                        exercises = workout.exercises.map { it.copy(sets = minOf(it.sets, limit)) }
+                    )
                 }
-                adjusted[workoutIndex] = workout.copy(exercises = exercises)
-                if (excess == 0) break
+            if (capped != workouts) {
+                adjustments += "Kept every exercise at $limit sets or fewer, your suggestion."
             }
-
-            if (excess == 0) {
-                warnings +=
-                    "Reduced repeated ${muscle.name.lowercase()} volume to preserve recovery."
+            workouts = capped
+        }
+        rules.activeLimit(AdviceKind.MUSCLE_WEEKLY_SETS)?.let { limit ->
+            PrimaryMuscleGroup.entries.forEach { muscle ->
+                trim(
+                    limit,
+                    "${muscle.label()}: trimmed to $limit sets this week, your suggestion."
+                ) {
+                    exerciseCatalog.require(it.catalogId).primaryMuscleGroup == muscle
+                }
             }
         }
-        return adjusted
+        rules.activeLimit(AdviceKind.WEEKLY_SETS)?.let { limit ->
+            trim(limit, "Trimmed the week to $limit sets, your suggestion.") { true }
+        }
+        return draft.copy(workouts = workouts, adjustments = adjustments)
     }
 
-    private fun RuleBasedExerciseTemplate.targetWeightFor(
-        original: ExerciseCatalogEntry,
-        selected: ExerciseCatalogEntry,
-        request: PlanningRequest,
-    ): Double =
-        selected.seedTargetLoadKg(
-            recentLoads = request.intake.recentTraining.exerciseLoads,
-            preferredWeightKg =
-                weightKg.takeIf { original.requiredEquipment == selected.requiredEquipment },
-        )
+    private fun unusedNotes(intake: PlanningIntake): Set<TrainingNoteField> =
+        intake.writtenNotes().filterTo(mutableSetOf()) { field ->
+            when (field) {
+                TrainingNoteField.INJURY_NOTES -> true
+                TrainingNoteField.EXERCISE_PREFERENCES ->
+                    notesMatcher.preferred(intake.exercisePreferences).isEmpty()
+                TrainingNoteField.EXERCISE_DISLIKES ->
+                    notesMatcher.disliked(intake.exerciseDislikes).isEmpty()
+            }
+        }
+
+    private companion object {
+        const val NOTHING_FITS =
+            "No exercise fits your rules, equipment and experience. Change one of them and try again."
+        const val FILLED_DAY_TITLE = "Full Body"
+        const val FILLED_DAY_EXERCISES = 3
+        const val FILLED_DAY_SETS = 3
+        const val FILLED_DAY_REPS = 10
+    }
 }
 
 private fun PlanningRequest.basicViolations(): List<String> = buildList {
