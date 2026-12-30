@@ -176,13 +176,16 @@ class BackupSnapshotCodec(
         localChangeRevision: Long,
         rows: List<String>,
     ): String =
-        rows.joinToString(
-            separator = ",",
-            prefix =
-                """{"formatVersion":$FORMAT_VERSION,"localChangeRevision":$localChangeRevision,""" +
-                    """"chunkIndex":$index,"entities":[""",
-            postfix = "]}",
-        )
+        // Reserve the final size: growing a text this long needs several times its memory.
+        StringBuilder(CHUNK_WRAPPER_CHARS + rows.sumOf { it.length + 1 })
+            .apply {
+                append("""{"formatVersion":$FORMAT_VERSION,""")
+                append(""""localChangeRevision":$localChangeRevision,"chunkIndex":$index,""")
+                append(""""entities":[""")
+                rows.joinTo(this, ",")
+                append("]}")
+            }
+            .toString()
 
     private fun BackupBundle.toEnvelopes(): Sequence<JsonObject> = sequence {
         weeklyPlans
@@ -524,6 +527,7 @@ class BackupSnapshotCodec(
         const val FORMAT_VERSION = 1
         const val MAX_CHUNK_BYTES = 750 * 1024
         const val MAX_CHUNKS = 6
+        private const val CHUNK_WRAPPER_CHARS = 128
         private const val ENTITY_VERSION = 1
         private const val WEEKLY_PLAN = "WeeklyPlan"
         private const val PLANNED_WORKOUT = "PlannedWorkout"

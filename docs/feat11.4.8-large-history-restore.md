@@ -40,6 +40,10 @@ memory, so it includes no download.
 The local Firestore emulator served the same backup in 0.2 seconds. That says nothing about a
 real network.
 
+On the CI machine the same emulator allows an app only 16 MB, and 400 workouts do not fit. There
+the device test restores 100 workouts in two chunks. With 48 MB or more it restores all 400, so
+run it on such a device after changing the codec.
+
 ## Create and time a history in the private preview build
 
 The made-up data lives in `src/syntheticHistory`. Only `authpreview` and the tests include it.
@@ -72,4 +76,5 @@ cleared profile back up over a cloud backup it has not restored.
 ## Not measured yet
 
 - A physical device and a real network.
+- The lowest amount of memory that is enough for a full backup, somewhere from 16 to 48 MB.
 - How long Home takes to appear at app start with a long history.

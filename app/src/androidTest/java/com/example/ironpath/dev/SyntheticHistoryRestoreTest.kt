@@ -58,11 +58,11 @@ class SyntheticHistoryRestoreTest {
     }
 
     @Test
-    fun largestHistoryRestoresIntoAnEmptyProfileAndReportsEachPhase() = runBlocking {
+    fun longHistoryRestoresIntoAnEmptyProfileAndReportsEachPhase() = runBlocking {
         val database = databases.open()
         val local = RoomBackupStore(database, SequenceIdProvider("installation"))
         val account = AccountId("large-history-owner")
-        SyntheticHistorySeeder(database, local).growTo(SyntheticTrainingHistory.MAX_WORKOUTS)
+        SyntheticHistorySeeder(database, local).growTo(workoutsForThisDevice())
         val history = local.capture().bundle
         val phases = Collections.synchronizedList(mutableListOf<Pair<BackupPhase, Long>>())
         val recorder = BackupPhaseRecorder { phase, nanos ->
@@ -71,6 +71,7 @@ class SyntheticHistoryRestoreTest {
         }
         val snapshot =
             recorder.measure(BackupPhase.PrepareBackup) { BackupSnapshotCodec().encode(history) }
+        assertTrue(snapshot.chunks.size > 1)
         assertTrue(local.resetLocalProfile() is LocalProfileResetResult.Committed)
         phases.clear()
         val coordinator = coordinator(local, CompleteRemote(snapshot), account, recorder)
@@ -94,6 +95,15 @@ class SyntheticHistoryRestoreTest {
             restored.bundle
         )
         assertTrue(coordinator.status.value is BackupStatus.UpToDate)
+    }
+
+    /**
+     * The API 29 emulator allows an app 16 MB on the CI machine and 48 MB on an Apple silicon Mac.
+     * With so little memory the test restores a history of two chunks, otherwise the largest one.
+     */
+    private fun workoutsForThisDevice(): Int {
+        val memoryMb = Runtime.getRuntime().maxMemory() / (1024 * 1024)
+        return if (memoryMb >= 48) SyntheticTrainingHistory.MAX_WORKOUTS else 100
     }
 
     private fun coordinator(
