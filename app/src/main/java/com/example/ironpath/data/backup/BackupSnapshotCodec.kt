@@ -42,24 +42,23 @@ class BackupSnapshotCodec(
         val envelopes = validated.toEnvelopes()
         val chunks = mutableListOf<BackupChunk>()
         var pending = mutableListOf<JsonObject>()
+        // Keep a running size. Rebuilding the payload for every row makes a full backup take
+        // time proportional to the square of the chunk size.
+        var pendingBytes = emptyChunkBytes(chunks.size, validated.localChangeRevision)
         envelopes.forEach { envelope ->
-            val candidate = pending + envelope
-            if (
-                chunkPayload(chunks.size, validated.localChangeRevision, candidate).byteSize() <=
-                    maxChunkBytes
-            ) {
-                pending = candidate.toMutableList()
+            val envelopeBytes = envelope.toString().byteSize()
+            val separatorBytes = if (pending.isEmpty()) 0 else 1
+            if (pendingBytes + separatorBytes + envelopeBytes <= maxChunkBytes) {
+                pending += envelope
+                pendingBytes += separatorBytes + envelopeBytes
             } else {
                 if (pending.isEmpty()) throw BackupSnapshotTooLargeException()
                 chunks += createChunk(chunks.size, validated.localChangeRevision, pending)
                 if (chunks.size >= maxChunks) throw BackupSnapshotTooLargeException()
                 pending = mutableListOf(envelope)
-                if (
-                    chunkPayload(chunks.size, validated.localChangeRevision, pending).byteSize() >
-                        maxChunkBytes
-                ) {
-                    throw BackupSnapshotTooLargeException()
-                }
+                pendingBytes =
+                    emptyChunkBytes(chunks.size, validated.localChangeRevision) + envelopeBytes
+                if (pendingBytes > maxChunkBytes) throw BackupSnapshotTooLargeException()
             }
         }
         chunks += createChunk(chunks.size, validated.localChangeRevision, pending)
@@ -162,6 +161,9 @@ class BackupSnapshotCodec(
             digest = digest(payload),
         )
     }
+
+    private fun emptyChunkBytes(index: Int, localChangeRevision: Long): Int =
+        chunkPayload(index, localChangeRevision, emptyList()).byteSize()
 
     private fun chunkPayload(
         index: Int,
