@@ -5,6 +5,7 @@ import android.util.Log
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import com.example.ironpath.R
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -22,7 +23,7 @@ class SyntheticHistoryActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val status = TextView(this).apply { text = "Adding made-up workouts" }
+        val status = TextView(this).apply { setText(R.string.synthetic_history_adding) }
         setContentView(status)
         val workouts = intent.getIntExtra(WORKOUTS_EXTRA, 0)
         lifecycleScope.launch {
