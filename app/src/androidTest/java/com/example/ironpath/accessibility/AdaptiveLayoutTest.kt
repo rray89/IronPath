@@ -46,7 +46,9 @@ import com.example.ironpath.data.local.entity.WeeklyPlan
 import com.example.ironpath.data.local.entity.WorkoutLog
 import com.example.ironpath.data.repository.LoggedExerciseDetail
 import com.example.ironpath.data.repository.WorkoutLogDetail
+import com.example.ironpath.domain.planner.AdviceKind
 import com.example.ironpath.domain.planner.AiPlanDraftReviewState
+import com.example.ironpath.domain.planner.AreaRule
 import com.example.ironpath.domain.planner.DefaultExerciseCatalog
 import com.example.ironpath.domain.planner.Equipment
 import com.example.ironpath.domain.planner.ExerciseCatalogIds
@@ -61,6 +63,7 @@ import com.example.ironpath.domain.planner.PlanningGoal
 import com.example.ironpath.domain.planner.PlanningIntake
 import com.example.ironpath.domain.planner.PlanningProgress
 import com.example.ironpath.domain.planner.PlanningProviderMetadata
+import com.example.ironpath.domain.planner.PlanningRules
 import com.example.ironpath.domain.planner.RemotePlanningExperimentState
 import com.example.ironpath.domain.planner.RemotePlanningRoute
 import com.example.ironpath.domain.planner.TrainingExperience
@@ -162,14 +165,20 @@ class AdaptiveLayoutTest {
         setAdaptiveContent(COMPACT_PORTRAIT) {
             PlanContent(
                 uiState = PlanUiState.Setup,
-                intakeState = PlannerIntakeUiState(selectedDays = setOf(1)),
+                intakeState =
+                    PlannerIntakeUiState(
+                        selectedDays = setOf(1),
+                        injuryNotes = "Sore knee",
+                        rules =
+                            PlanningRules().withArea(ExerciseCautionTag.SHOULDER, AreaRule.NORMAL),
+                    ),
                 aiAvailable = true,
                 aiGenerationState = AiGenerationUiState.Idle,
                 onGoalSelected = {},
                 onDayToggled = {},
                 onExperienceSelected = {},
                 onEquipmentToggled = {},
-                onCautionTagToggled = {},
+                avoidableExercises = DefaultExerciseCatalog().entries,
                 onInjuryNotesChanged = {},
                 onPreferencesChanged = {},
                 onDislikesChanged = {},
@@ -243,13 +252,45 @@ class AdaptiveLayoutTest {
                 .assertMinimumTouchTarget("${equipment.name} equipment")
         }
 
-        ExerciseCautionTag.entries.forEach { caution ->
+        ExerciseCautionTag.entries.forEach { area ->
+            AreaRule.entries.forEach { rule ->
+                composeRule
+                    .onNodeWithTag(TestTags.planAreaRule(area.name, rule.name))
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .assertIsSelectable()
+                    .assertMinimumTouchTarget("${area.name} ${rule.name}")
+            }
+        }
+        listOf(TestTags.PLAN_AVOID_EXERCISES, TestTags.PLAN_ADVICE).forEach { tag ->
             composeRule
-                .onNodeWithTag(TestTags.planCaution(caution.name))
+                .onNodeWithTag(tag)
                 .performScrollTo()
                 .assertIsDisplayed()
-                .assertIsToggleable()
-                .assertMinimumTouchTarget("${caution.name} caution")
+                .assertMinimumTouchTarget(tag)
+                .performClick()
+        }
+        composeRule
+            .onNodeWithTag(TestTags.planAvoidExercise(ExerciseCatalogIds.PUSH_UPS.value))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertMinimumTouchTarget("Avoid push-ups")
+        AdviceKind.entries.forEach { kind ->
+            listOf(
+                    TestTags.planAdvice(kind.name),
+                    TestTags.planNumberDown(kind.name),
+                    TestTags.planNumberUp(kind.name),
+                )
+                .forEach { tag ->
+                    composeRule
+                        .onNodeWithTag(tag)
+                        .performScrollTo()
+                        .assertIsDisplayed()
+                        .assertMinimumTouchTarget(tag)
+                }
+        }
+        listOf(TestTags.PLAN_RULES_SUMMARY, TestTags.PLAN_INJURY_REMINDER).forEach { tag ->
+            composeRule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
         }
 
         listOf(
@@ -416,7 +457,7 @@ class AdaptiveLayoutTest {
             com.example.ironpath.domain.planner.PlanningFailure.Remote(
                 "DeepSeek",
                 com.example.ironpath.domain.planner.RemoteFailureKind.VALIDATION,
-                listOf("MON · push-ups · Sets must be between 1 and 6.")
+                listOf("MON · push-ups · Sets must be between 1 and 20.")
             )
         setAdaptiveContent(COMPACT_PORTRAIT) {
             AiPlanReviewContent(AiGenerationUiState.Failed(failure))

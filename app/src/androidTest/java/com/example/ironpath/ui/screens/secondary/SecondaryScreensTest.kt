@@ -107,7 +107,11 @@ class SecondaryScreensTest {
                 "History and personal records" to
                     "Completed workouts appear in History. Save a completed weighted set as a record, or add one manually. Tap a manual record to edit or delete it; tap a logged record to view its source workout.",
                 "AI planning and validation" to
-                    "AI suggestions are validated before they can become a plan.",
+                    "Your Rules in plan setup apply to AI and rule-based plans. Avoid is never " +
+                        "scheduled. Go light lowers sets and holds the weight. Suggestions explain " +
+                        "themselves and never block a plan; you can change or switch off each one. " +
+                        "Every plan is checked against your rules before you can accept it. " +
+                        "Without recent records, weights start at a light default you can change.",
                 "On-device availability and rule-based fallback" to
                     "On-device planning is used when available. Rule-based planning remains available offline.",
                 "Backup, restore, and local-only behavior" to
