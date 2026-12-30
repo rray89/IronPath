@@ -20,7 +20,8 @@ guide is stricter, follow that guide.
 - Keep Firestore deny-by-default and limited to the owner. Test a rules change with
   `./gradlew firebaseRulesTest`. CI never uses the live project.
 - Keep Android cloud backup off, and device transfer limited to the workout database and the
-  onboarding flag.
+  onboarding flag. Planning rules (what to avoid or go light on) can hint at an injury: they stay
+  on this device, outside backup and transfer, and go when sign-out removes local data.
 - Treat anything from an AI model or the network as untrusted. Validate it before it reaches
   the database.
 - Exercise drawings come from this repository on GitHub over HTTPS. The app sends no account,
@@ -34,7 +35,8 @@ guide is stricter, follow that guide.
 - A developer's AI key stays in memory. Never write it to the database, preferences, logs or
   source.
 - Remote AI is off by default and never receives workout history, records or past loads. It
-  receives no notes, with one exception: DeepSeek can receive Training Notes for a single
+  receives the planning rules (areas and exercises to avoid or go light on, and the suggested
+  numbers). It receives no notes, with one exception: DeepSeek can receive Training Notes for a single
   request, after a confirmation that previews the exact text and starts unchecked every time.
 
 ## On a physical device

@@ -169,17 +169,19 @@ The intake should classify constraints so prompting, validation, and UX do not t
 
 | Input | Classification | Enforcement |
 | --- | --- | --- |
-| injury notes and forbidden movements | hard | validator blocks conflicting exercises |
+| areas or exercises set to Avoid | hard | never scheduled, and a manual edit that adds one cannot be accepted |
+| areas set to Go light | reduced | sets and weight are lowered, and the review says so |
+| injury notes | context | AI reads them where they may be shared; the user is reminded to set a limit |
 | selected training days and training-day count | hard in v4 | validator blocks wrong day count or wrong scheduled days |
 | available equipment | hard | validator blocks equipment-infeasible exercises |
 | training experience | hard for unsafe advanced exercises, soft for plan style | validator blocks beginner-inappropriate lifts where catalog metadata supports it |
-| exercise dislikes | soft | prompt preference unless explicitly marked forbidden |
+| exercise preferences and dislikes | soft | prompt guidance for AI; the rule-based planner matches exercise names |
 | goal | soft | guides plan shape and rationale |
-| recent history and records | hard for unsafe progression, soft for personalization | validator blocks unsafe jumps; prompt uses summary for context |
+| recent history and records | soft | large jumps are pointed out; the on-device prompt uses a summary for context |
 
 ### Product rules
 
-- injury and forbidden movement inputs must be treated as hard constraints.
+- anything set to Avoid is a hard constraint. Injury notes never become a limit on their own.
 - planning intake should be explicit enough to explain why a plan was drafted.
 - users can still generate with the rule-based planner if they skip AI.
 - historical workout context should be summarized before it is sent to any AI provider.
@@ -190,7 +192,8 @@ The intake should classify constraints so prompting, validation, and UX do not t
 - the canonical goal set is strength, hypertrophy, general fitness, return-to-routine, and maintenance.
 - the V4 intake accepts one to six selected days; the legacy rule generator retains its existing seven-day domain behavior outside this intake path.
 - recent workout and record context uses a bounded 28-day local history window and canonical exercise-catalog lookup.
-- forbidden movement caution tags are hard constraints; injury notes are safety context; preferences and dislikes remain soft planning guidance.
+- Avoid is a hard constraint; injury notes are context; preferences and dislikes remain soft planning guidance.
+- Every free-text field is used, or the review says that it was not.
 - user-entered intake survives recreation through `SavedStateHandle`, while generated drafts and generation progress remain in memory and are never restored as accepted state.
 - `FakeAiPlanningEngine` and its binding remain debug/test-only and provide deterministic portfolio and test behavior.
 - rule-based fallback eligibility depends on valid selected days, not AI equipment selection; AI generation additionally requires at least one equipment option.
@@ -264,11 +267,10 @@ Validator responsibilities:
 - enforce per-exercise set, rep, and weight bounds
 - enforce weight units as kg
 - enforce available-equipment constraints
-- enforce weekly set volume caps
-- enforce basic same-muscle rest spacing where catalog metadata supports it
-- block injury-conflicting or user-forbidden movements
+- block movements the user chose to avoid
+- keep Go light areas inside their set and weight limits
 - block beginner-inappropriate advanced lifts where catalog metadata supports it
-- block unsafe or impossible load progression from recent history
+- point out volume, rest spacing and load progression over the user's suggestions, without blocking
 
 ### Product rules
 
@@ -288,15 +290,39 @@ These defaults are implemented by the v4 validator in `feat9.2`. They do not cha
 
 - plans contain 1-6 workouts, leaving at least one rest day in every Monday-Sunday week.
 - workouts contain 1-8 unique catalog exercises.
-- each exercise contains 1-6 sets and 1-30 reps per set.
+- each exercise contains 1-20 sets and 1-30 reps per set. Six sets is a suggestion.
 - `targetWeightKg` is the only accepted load field and must be a finite value from 0-300 kg.
-- weekly volume is capped at 120 hard sets total and 25 hard sets for any catalog primary-muscle group. The primary-muscle cap is intentionally an approximation; `CORE` and `FULL_BODY` remain their own catalog groups rather than being distributed fractionally across other groups.
-- workouts sharing a catalog primary-muscle group require at least one full rest day between them. `CORE` and `FULL_BODY` are exempt until the catalog can represent secondary-muscle contribution accurately.
-- load progression compares only the same stable exercise catalog ID. A target may increase by the larger of 10 percent or 2.5 kg over the recent maximum. With no exact-exercise history, v4 does not invent a cross-exercise limit; the normal absolute bounds still apply.
-- free-text injury notes inform prompting but are not parsed as deterministic medical rules. Only explicit structured forbidden-movement caution tags can block matching catalog entries.
+- volume, rest spacing and load progression are suggestions, not validator limits. See [Your Rules](#your-rules-feat99).
+- free-text injury notes inform prompting but are not parsed as deterministic medical rules. Only what the user sets to Avoid or Go light can block or reduce a matching catalog entry.
 - catalog entries marked as unsuitable for AI drafts are rejected for every AI provider. The local rule-based engine may still use them when its structured template semantics are unambiguous.
 
 `feat9.2` establishes the pure validator, immutable validation token, and token-gated entity mapper. Feature 5 (`feat9.4`) must route AI-assisted review and final acceptance through this boundary before the PRD's persistence invariant is considered wired end to end. The legacy v2 rule-based acceptance path remains behaviorally unchanged during this intermediate slice and can still persist empty or seven-day plans that the v4 validator rejects.
+
+### Your Rules (`feat9.9`)
+
+The first validator limits were fixed numbers that the user could neither see nor change. The maintainer replaced them with three visible tiers in Plan Setup. AI and the rule-based planner read the same settings and go through the same checks.
+
+| Tier | Set by the user | What the app does |
+| --- | --- | --- |
+| Avoid | five areas (shoulder, knee, lower back, high impact, overhead) or single exercises | never schedules it; looks for a substitute, otherwise drops it and says so; a manual edit that adds it blocks Accept |
+| Go light | the same five areas, with an editable reduction (50% by default) | lowers sets and weight and says so; a manual edit above the limit only warns |
+| Suggestions | five numbers, each editable and switchable | points out what is over, and never blocks |
+
+- Go light allows at most 3 sets per exercise and 12 sets a week for each area with the default 50%. Templates halve their own sets first, rounding up. Weight stays at or below the heaviest from the last 28 days, or at the default weight without history.
+- Suggestions start at 6 sets per exercise, 120 sets a week, 25 sets a week per primary muscle, one full day between workouts for the same muscle (`CORE` and `FULL_BODY` are exempt), and an increase of the larger of 10% or 2.5 kg over the recent maximum. They are starting points, not medical or scientific limits, and the setup screen gives the reason for each.
+- An exercise without a load in the last 28 days starts at a default: barbell 20 kg, dumbbell 5 kg, kettlebell 8 kg, cable or machine 10 kg. The review explains that the app does not know what the user can handle and tags each one until its weight or exercise is changed.
+- Provider output is adjusted to the rules rather than discarded. User edits are never changed silently; they are checked and explained.
+- Written injury notes without any Avoid or Go light setting show a reminder before generating. It does not block generation.
+- On-device AI reads all three notes and is asked to say how they changed the plan. The rule-based planner matches exercise names in preferences and dislikes. The review names every note that a planner could not use, including notes that were not sent to a remote provider.
+- If the rules leave a selected day empty, the rule-based planner fills it with allowed full-body exercises. It fails with an explanation only when nothing is allowed.
+- Rules stay on the device in their own preferences file. They are kept after a plan is accepted, are not part of backup or device transfer, and are removed when local data is removed at sign-out.
+
+Acceptance criteria:
+
+- Every tier is visible before generation, with a one-line summary above the Generate buttons.
+- An avoided area or exercise never reaches a saved plan, from either planner or by manual edit.
+- The review keeps "adjusted to your settings" apart from "over your suggestions".
+- Rules survive a process restart. A file that cannot be read, or a change that cannot be saved, is reported.
 
 ### Data model impact
 
@@ -478,10 +504,10 @@ two sequential independent reviews remain required. No live inference is authori
   stream that does not finish normally is discarded and leaves any existing draft. There
   are no automatic paid retries, repairs, alternate remote providers, or arbitrary URLs.
   Local cancellation does not guarantee upstream cancellation or prevent charges.
-- Remote context is limited to goal, selected days, experience, equipment, structured
-  movement exclusions and the eligible catalog. Free-text notes/preferences are excluded
+- Remote context is limited to goal, selected days, experience, equipment, Your
+  Rules and the eligible catalog. Free-text notes/preferences are excluded
   unless the person confirms sharing them for one DeepSeek request (`feat9.6.3`). Local
-  history is always excluded; full local constraints still apply in the app validator.
+  history is always excluded; the app still applies every local rule to the result.
 - Explicit opt-in and process-only user-supplied keys remain required. Disable clears
   the key; selecting another route clears the old key and requires fresh opt-in.
   Configuration changes invalidate old requests and unaccepted drafts.
