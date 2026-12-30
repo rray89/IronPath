@@ -15,18 +15,33 @@ class PlanRulesAdjuster @Inject constructor(private val exerciseCatalog: Exercis
     fun adjust(draft: PlanDraft, context: PlanValidationContext): PlanDraft =
         adjust(draft, context, reduceTemplateSets = false)
 
-    /** Templates know nothing about the rules, so their own sets are reduced before the caps. */
-    internal fun adjustTemplate(draft: PlanDraft, context: PlanValidationContext): PlanDraft =
-        adjust(draft, context, reduceTemplateSets = true)
+    /**
+     * Templates know nothing about the rules, so their own sets are reduced before the caps. With
+     * [mayEmptyDays] a day can end up without exercises, which the caller then fills.
+     */
+    internal fun adjustTemplate(
+        draft: PlanDraft,
+        context: PlanValidationContext,
+        mayEmptyDays: Boolean,
+    ): PlanDraft = adjust(draft, context, reduceTemplateSets = true, mayEmptyDays)
 
     private fun adjust(
         draft: PlanDraft,
         context: PlanValidationContext,
         reduceTemplateSets: Boolean,
+        mayEmptyDays: Boolean = false,
     ): PlanDraft {
         val rules = context.rules
+        val dropped = exercisesOverWeeklyCap(draft.workouts, rules, mayEmptyDays)
+        val kept =
+            draft.workouts.mapIndexed { day, workout ->
+                workout.copy(
+                    exercises =
+                        workout.exercises.filterIndexed { index, _ -> (day to index) !in dropped }
+                )
+            }
         val capped =
-            draft.workouts.mapExercises { exercise ->
+            kept.mapExercises { exercise ->
                 if (exercise.lightAreas(rules).isEmpty()) return@mapExercises exercise
                 val ownSets =
                     if (reduceTemplateSets) rules.lightTemplateSets(exercise.sets)
@@ -42,8 +57,50 @@ class PlanRulesAdjuster @Inject constructor(private val exerciseCatalog: Exercis
         val adjusted = lightened.mapExercises { it.withCheckedLoad(context) }
         return draft.copy(
             workouts = adjusted,
-            adjustments = draft.adjustments + changes(draft.workouts, adjusted, rules),
+            adjustments =
+                draft.adjustments +
+                    dropped.map { (day, index) -> draft.workouts[day].leftOut(index, rules) } +
+                    changes(kept, adjusted, rules),
         )
+    }
+
+    /**
+     * Each exercise needs at least one set, so an area with more exercises than its weekly sets
+     * must lose some. The busiest day loses its last one first, and keeps at least one exercise
+     * unless [mayEmptyDays].
+     */
+    private fun exercisesOverWeeklyCap(
+        workouts: List<WorkoutDraft>,
+        rules: PlanningRules,
+        mayEmptyDays: Boolean,
+    ): Set<Pair<Int, Int>> {
+        val dropped = linkedSetOf<Pair<Int, Int>>()
+        rules.lightAreas.sorted().forEach { area ->
+            val matching =
+                workouts.map { workout ->
+                    workout.exercises.indices.filter {
+                        area in workout.exercises[it].lightAreas(rules)
+                    }
+                }
+            fun left(day: Int) = matching[day].filter { (day to it) !in dropped }
+            fun canDrop(day: Int): Boolean {
+                val remaining = workouts[day].exercises.indices.count { (day to it) !in dropped }
+                return left(day).isNotEmpty() && (mayEmptyDays || remaining > 1)
+            }
+            while (workouts.indices.sumOf { left(it).size } > rules.lightWeeklySetsPerArea) {
+                val day =
+                    workouts.indices.reversed().filter(::canDrop).maxByOrNull { left(it).size }
+                        ?: break
+                dropped += day to left(day).last()
+            }
+        }
+        return dropped
+    }
+
+    private fun WorkoutDraft.leftOut(index: Int, rules: PlanningRules): String {
+        val entry = exerciseCatalog.require(exercises[index].catalogId)
+        return "${dayOfWeek.dayName()}: left out ${entry.displayName}. Go light for " +
+            "${entry.lightAreas(rules).labels()} allows ${rules.lightWeeklySetsPerArea} sets a week."
     }
 
     private fun ExerciseDraft.withCheckedLoad(context: PlanValidationContext): ExerciseDraft {

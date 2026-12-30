@@ -211,7 +211,8 @@ constructor(
         return true
     }
 
-    fun generatePlan(intake: PlanningIntake) {
+    /** [isCurrent] turns false once setup changes, because the plan would follow old rules. */
+    fun generatePlan(intake: PlanningIntake, isCurrent: () -> Boolean = { true }) {
         if (intake.selectedDays.isEmpty() || acceptInProgress) return
         ruleGenerationJob?.cancel()
         ruleGenerationJob =
@@ -225,6 +226,13 @@ constructor(
                         PlanGenerationResult.Failure("Could not build a plan. Try again.")
                     }
                 if (acceptInProgress) return@launch
+                if (!isCurrent()) {
+                    _saveState.value =
+                        PlanSaveUiState(
+                            error = "Your setup changed before the plan was ready. Generate again."
+                        )
+                    return@launch
+                }
                 when (result) {
                     is PlanGenerationResult.Failure ->
                         _saveState.value = PlanSaveUiState(error = result.message)

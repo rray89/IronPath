@@ -134,6 +134,10 @@ constructor(
     private var generationJob: Job? = null
     private var currentRequestId = 0L
 
+    /** Rises with every edit in setup, including a rule that is still being saved. */
+    var inputRevision = 0L
+        private set
+
     val avoidableExercises: List<ExerciseCatalogEntry> =
         exerciseCatalog.entries.sortedBy(ExerciseCatalogEntry::displayName)
 
@@ -230,6 +234,7 @@ constructor(
 
     /** The saved copy is the only source: the screen changes once the new rules are stored. */
     private fun updateRules(transform: (PlanningRules) -> PlanningRules) {
+        inputRevision += 1
         viewModelScope.launch {
             if (!planningRulesRepository.update(transform)) {
                 _intakeState.update {
@@ -434,6 +439,7 @@ constructor(
     private fun updateIntake(transform: PlannerIntakeUiState.() -> PlannerIntakeUiState) {
         val updated = _intakeState.value.transform()
         if (updated == _intakeState.value) return
+        inputRevision += 1
         _intakeState.value = updated
         persist(updated)
         invalidateGenerationForIntakeChange()

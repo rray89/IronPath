@@ -122,7 +122,10 @@ constructor(
             fillEmptyDays(filled, choice, restDays, context.recentExerciseLoads, adjustments)
 
         // Go light reduces the template's own sets first, then the suggestions trim what is left.
-        val lightened =
+        // A day that loses all its Go light exercises is filled with others, if there are any.
+        val notLight =
+            choice.copy(eligible = choice.eligible.filter { it.lightAreas(rules).isEmpty() })
+        val reduced =
             rulesAdjuster.adjustTemplate(
                 PlanDraft(
                     targetWeekStart = request.targetWeekStart,
@@ -132,6 +135,20 @@ constructor(
                     unusedNotes = unusedNotes(request.intake),
                 ),
                 context,
+                mayEmptyDays = notLight.eligible.isNotEmpty(),
+            )
+        val refilled = mutableListOf<String>()
+        val lightened =
+            reduced.copy(
+                workouts =
+                    fillEmptyDays(
+                        reduced.workouts,
+                        notLight,
+                        restDays,
+                        context.recentExerciseLoads,
+                        refilled,
+                    ),
+                adjustments = reduced.adjustments + refilled,
             )
         return RuleBasedDraftResult.Success(followSuggestions(lightened, rules))
     }

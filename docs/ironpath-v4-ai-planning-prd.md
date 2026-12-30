@@ -308,7 +308,7 @@ The first validator limits were fixed numbers that the user could neither see no
 | Go light | the same five areas, with an editable reduction (50% by default) | lowers sets and weight and says so; a manual edit above the limit only warns |
 | Suggestions | five numbers, each editable and switchable | points out what is over, and never blocks |
 
-- Go light allows at most 3 sets per exercise and 12 sets a week for each area with the default 50%. Templates halve their own sets first, rounding up. Weight stays at or below the heaviest from the last 28 days, or at the default weight without history.
+- Go light allows at most 3 sets per exercise and 12 sets a week for each area with the default 50%. If an area has more exercises than its weekly sets, some are left out and the review names them. Templates halve their own sets first, rounding up. Weight stays at or below the heaviest from the last 28 days, or at the default weight without history.
 - Suggestions start at 6 sets per exercise, 120 sets a week, 25 sets a week per primary muscle, one full day between workouts for the same muscle (`CORE` and `FULL_BODY` are exempt), and an increase of the larger of 10% or 2.5 kg over the recent maximum. They are starting points, not medical or scientific limits, and the setup screen gives the reason for each.
 - An exercise without a load in the last 28 days starts at a default: barbell 20 kg, dumbbell 5 kg, kettlebell 8 kg, cable or machine 10 kg. The review explains that the app does not know what the user can handle and tags each one until its weight or exercise is changed.
 - Provider output is adjusted to the rules rather than discarded. User edits are never changed silently; they are checked and explained.

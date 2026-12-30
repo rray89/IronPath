@@ -62,6 +62,35 @@ class PlanRulesAdjusterTest {
     }
 
     @Test
+    fun `an AI draft over a tiny weekly cap loses exercises but never a whole day`() {
+        val rules = goingLightOn(ExerciseCautionTag.SHOULDER).withGoLightReduction(90)
+        val context = context(rules)
+        val ids =
+            listOf(
+                ExerciseCatalogIds.PUSH_UPS,
+                ExerciseCatalogIds.WALL_SLIDES,
+                ExerciseCatalogIds.BAND_PULL_APARTS,
+            )
+
+        val adjusted =
+            adjuster.adjust(
+                draft(
+                    ids.map { ExerciseDraft(it, 3, 10, 0.0) },
+                    listOf(ExerciseDraft(ids.first(), 3, 10, 0.0)),
+                ),
+                context,
+            )
+
+        assertEquals(listOf(1, 1), adjusted.workouts.map { it.exercises.size })
+        assertEquals(2, adjusted.workouts.flatMap { it.exercises }.sumOf { it.sets })
+        assertTrue(
+            "Monday: left out Band Pull-aparts. Go light for Shoulder allows 2 sets a week." in
+                adjusted.adjustments
+        )
+        assertEquals(adjusted, adjuster.adjust(adjusted, context))
+    }
+
+    @Test
     fun `without history the weight is a marked default whatever the provider proposed`() {
         val draft =
             draft(

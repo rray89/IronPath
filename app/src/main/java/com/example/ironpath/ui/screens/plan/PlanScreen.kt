@@ -163,7 +163,10 @@ fun PlanScreen(
         onDislikesChanged = intakeViewModel::setExerciseDislikes,
         onGenerate = {
             intakeViewModel.discardGeneration()
-            viewModel.generatePlan(intakeState.toPlanningIntake())
+            val revision = intakeViewModel.inputRevision
+            viewModel.generatePlan(intakeState.toPlanningIntake()) {
+                intakeViewModel.inputRevision == revision
+            }
         },
         onGenerateWithAi = { intakeViewModel.generateWithAi(viewModel.targetWeekStart()) },
         onCancelAiGeneration = intakeViewModel::cancelGeneration,

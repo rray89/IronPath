@@ -774,6 +774,20 @@ class PlannerIntakeViewModelTest {
     }
 
     @Test
+    fun `every edit raises the input revision before a rule is even saved`() = runTest {
+        val viewModel = createViewModelWithEngines(engines = emptyMap())
+        rulesRepository.writesSucceed = false
+        val start = viewModel.inputRevision
+
+        viewModel.setAreaRule(ExerciseCautionTag.KNEE, AreaRule.AVOID)
+        val afterRule = viewModel.inputRevision
+        viewModel.setExerciseDislikes("burpees")
+
+        assertTrue(afterRule > start)
+        assertTrue(viewModel.inputRevision > afterRule)
+    }
+
+    @Test
     fun `a rule that could not be saved is not used and says so`() = runTest {
         val viewModel = createViewModelWithEngines(engines = emptyMap())
         rulesRepository.writesSucceed = false

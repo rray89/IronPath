@@ -313,6 +313,27 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `a plan built from setup that has changed since is not shown`() = runTest {
+        val release = CompletableDeferred<Unit>()
+        coEvery { planGenerator.generate(any(), any()) } coAnswers
+            {
+                release.await()
+                PlanGenerationResult.Success(makeGeneratedPlan(emptyList(), emptyList()))
+            }
+        var current = true
+        viewModel.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1))) { current }
+
+        current = false
+        release.complete(Unit)
+
+        assertNull(viewModel.generatedPlan.value)
+        assertEquals(
+            "Your setup changed before the plan was ready. Generate again.",
+            viewModel.saveState.value.error,
+        )
+    }
+
+    @Test
     fun `leaving setup drops a plan that is still being built`() = runTest {
         val release = CompletableDeferred<Unit>()
         coEvery { planGenerator.generate(any(), any()) } coAnswers

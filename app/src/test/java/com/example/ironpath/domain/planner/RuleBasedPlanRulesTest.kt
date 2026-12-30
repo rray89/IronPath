@@ -32,6 +32,26 @@ class RuleBasedPlanRulesTest {
     }
 
     @Test
+    fun `a weekly cap below the number of light exercises leaves some out`() {
+        val rules = goingLightOn(ExerciseCautionTag.SHOULDER).withGoLightReduction(90)
+        fun shoulderSets(plan: PlanDraft) =
+            plan
+                .exercises()
+                .filter { ExerciseCautionTag.SHOULDER in catalog.require(it.catalogId).cautionTags }
+                .sumOf { it.sets }
+
+        val oneDay = plan(PlanningIntake(PlanningGoal.RETURN_TO_ROUTINE, setOf(1), rules = rules))
+        val fullWeek =
+            plan(PlanningIntake(PlanningGoal.RETURN_TO_ROUTINE, (1..6).toSet(), rules = rules))
+
+        assertEquals(2, shoulderSets(oneDay))
+        assertTrue(oneDay.adjustments.any { "Go light for Shoulder allows 2 sets a week" in it })
+        assertEquals(6, fullWeek.workouts.size)
+        assertTrue(fullWeek.workouts.all { it.exercises.isNotEmpty() })
+        assertTrue(shoulderSets(fullWeek) <= 2)
+    }
+
+    @Test
     fun `a day whose area is avoided is filled with what is still allowed`() {
         val plan =
             plan(
