@@ -122,10 +122,9 @@ class BackupSnapshotCodecTest {
             if (expected.size > BackupSnapshotCodec.MAX_CHUNKS) {
                 assertThrows(BackupSnapshotTooLargeException::class.java) { codec.encode(bundle) }
             } else {
-                assertEquals(
-                    expected.mapIndexed(::payload),
-                    codec.encode(bundle).chunks.map { it.payload },
-                )
+                val encoded = codec.encode(bundle)
+                assertEquals(expected.mapIndexed(::payload), encoded.chunks.map { it.payload })
+                assertEquals(digest(JsonArray(entities).toString()), encoded.contentDigest)
             }
         }
     }
