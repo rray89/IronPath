@@ -9,6 +9,7 @@ import com.example.ironpath.data.repository.SessionRepository
 import com.example.ironpath.domain.planner.*
 import com.example.ironpath.testutil.FakeIdProvider
 import com.example.ironpath.testutil.FakeTimeProvider
+import com.example.ironpath.testutil.rulePlanGenerator
 import com.example.ironpath.util.MainDispatcherRule
 import io.mockk.*
 import java.time.Instant
@@ -41,11 +42,7 @@ class PlanNextWeekViewModelTest {
         every { sessions.observeActiveSession() } returns session
         return PlanViewModel(
             plans,
-            PlanGenerator(
-                clock,
-                RuleBasedPlanFactory(catalog),
-                PlanEntityMapper(FakeIdProvider(), clock, catalog)
-            ),
+            rulePlanGenerator(clock),
             sessions,
             clock,
             mockk(relaxed = true),
@@ -54,6 +51,7 @@ class PlanNextWeekViewModelTest {
                 com.example.ironpath.domain.planner.RulePlanReviewEditor(
                     com.example.ironpath.testutil.FakeIdProvider()
                 ),
+            rulePlanChecker = RulePlanChecker(catalog),
             recordRepository = mockk(relaxed = true),
             exerciseCatalog = com.example.ironpath.domain.planner.DefaultExerciseCatalog(),
             savedStateHandle = handle
@@ -66,7 +64,7 @@ class PlanNextWeekViewModelTest {
             val model = vm()
             mainDispatcherRule.testDispatcher.scheduler.runCurrent()
             assertTrue(model.beginNextWeekPlanning())
-            model.generatePlan(PlanningGoal.STRENGTH, setOf(1))
+            model.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
             val workout = model.generatedPlan.value!!.workouts.single()
             model.moveRuleWorkout(workout.id, 3)
             val edited = model.generatedPlan.value
@@ -89,7 +87,7 @@ class PlanNextWeekViewModelTest {
             assertTrue(first.beginNextWeekPlanning())
             mainDispatcherRule.testDispatcher.scheduler.runCurrent()
             assertEquals(PlanUiState.Setup, first.planUiState.value)
-            first.generatePlan(PlanningGoal.STRENGTH, setOf(1))
+            first.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
             assertEquals("2027-01-04", first.generatedPlan.value!!.plan.startDate)
             assertEquals("2027-01-10", first.generatedPlan.value!!.plan.endDate)
             cancelAndIgnoreRemainingEvents()
@@ -124,7 +122,7 @@ class PlanNextWeekViewModelTest {
             assertTrue(model.beginNextWeekPlanning())
             mainDispatcherRule.testDispatcher.scheduler.runCurrent()
             assertEquals(PlanUiState.Setup, model.planUiState.value)
-            model.generatePlan(PlanningGoal.STRENGTH, setOf(1))
+            model.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
             assertEquals("2027-01-04", model.generatedPlan.value!!.plan.startDate)
             var acceptedCalls = 0
             model.acceptPlan { acceptedCalls++ }
@@ -200,7 +198,7 @@ class PlanNextWeekViewModelTest {
         session.value = null
         mainDispatcherRule.testDispatcher.scheduler.runCurrent()
         model.beginNextWeekPlanning()
-        model.generatePlan(PlanningGoal.STRENGTH, setOf(1))
+        model.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
         val draft = model.generatedPlan.value
         coEvery { plans.createPlan(any(), any(), any(), any()) } throws
             ActiveSessionBlocksPlanException()
@@ -220,7 +218,7 @@ class PlanNextWeekViewModelTest {
     fun `busy acceptance rejects repeat cancel and draft edits`() = runTest {
         val model = vm()
         model.beginNextWeekPlanning()
-        model.generatePlan(PlanningGoal.STRENGTH, setOf(1))
+        model.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
         val draft = model.generatedPlan.value!!
         val gate = CompletableDeferred<Unit>()
         coEvery { plans.createPlan(any(), any(), any(), any()) } coAnswers { gate.await() }
@@ -229,7 +227,7 @@ class PlanNextWeekViewModelTest {
         model.acceptPlan {}
         model.backToSetup()
         model.deleteWorkoutFromReview(draft.workouts.single().id)
-        model.generatePlan(PlanningGoal.GENERAL_FITNESS, setOf(2))
+        model.generatePlan(PlanningIntake(PlanningGoal.GENERAL_FITNESS, setOf(2)))
         assertFalse(model.cancelPlanning())
         assertEquals(draft, model.generatedPlan.value)
         coVerify(exactly = 1) { plans.createPlan(any(), any(), any(), any()) }

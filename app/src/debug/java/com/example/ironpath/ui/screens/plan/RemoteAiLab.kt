@@ -65,9 +65,9 @@ internal fun RemoteAiLab(
     }
     Text(
         if (state.optionId == RemotePlanningRoute.DEEPSEEK.name) {
-            "DeepSeek receives goal, days, experience, equipment, movement limits and eligible exercises. You can choose to share Training Notes for a single request. Training history and Records stay on this device."
+            "DeepSeek receives goal, days, experience, equipment, Your Rules and eligible exercises. You can choose to share Training Notes for a single request. Training history and Records stay on this device."
         } else {
-            "Only goal, days, experience, equipment, movement limits and eligible exercises are sent to the selected provider. Notes and training history stay on device."
+            "Only goal, days, experience, equipment, Your Rules and eligible exercises are sent to the selected provider. Notes and training history stay on device."
         },
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

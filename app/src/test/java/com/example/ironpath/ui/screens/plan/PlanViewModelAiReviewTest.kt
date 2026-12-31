@@ -17,17 +17,17 @@ import com.example.ironpath.domain.planner.ExerciseDraft
 import com.example.ironpath.domain.planner.ExerciseEligibilityPolicy
 import com.example.ironpath.domain.planner.PlanDraft
 import com.example.ironpath.domain.planner.PlanEntityMapper
-import com.example.ironpath.domain.planner.PlanGenerator
 import com.example.ironpath.domain.planner.PlanValidationContext
 import com.example.ironpath.domain.planner.PlanValidationResult
 import com.example.ironpath.domain.planner.PlanValidator
 import com.example.ironpath.domain.planner.PlanViolationCode
 import com.example.ironpath.domain.planner.PlanningEngineType
 import com.example.ironpath.domain.planner.PlanningGoal
+import com.example.ironpath.domain.planner.PlanningIntake
 import com.example.ironpath.domain.planner.PlanningProviderMetadata
 import com.example.ironpath.domain.planner.RemotePlanningExperiment
 import com.example.ironpath.domain.planner.RemotePlanningExperimentState
-import com.example.ironpath.domain.planner.RuleBasedPlanFactory
+import com.example.ironpath.domain.planner.RulePlanChecker
 import com.example.ironpath.domain.planner.TrainingExperience
 import com.example.ironpath.domain.planner.ValidatedPlanDraft
 import com.example.ironpath.domain.planner.ValidatedPlanDraftMapper
@@ -35,6 +35,7 @@ import com.example.ironpath.domain.planner.WorkoutDraft
 import com.example.ironpath.domain.planner.requiresTargetLoad
 import com.example.ironpath.testutil.FakeIdProvider
 import com.example.ironpath.testutil.FakeTimeProvider
+import com.example.ironpath.testutil.rulePlanGenerator
 import com.example.ironpath.util.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -70,7 +71,7 @@ class PlanViewModelAiReviewTest {
     private val catalog = DefaultExerciseCatalog()
     private val timeProvider = FakeTimeProvider()
     private val eligibilityPolicy = ExerciseEligibilityPolicy(catalog)
-    private val validator = PlanValidator(catalog, timeProvider, eligibilityPolicy)
+    private val validator = PlanValidator(catalog, timeProvider)
     private lateinit var planRepository: PlanRepository
     private lateinit var viewModel: PlanViewModel
 
@@ -95,12 +96,7 @@ class PlanViewModelAiReviewTest {
             }
         return PlanViewModel(
             planRepository = planRepository,
-            planGenerator =
-                PlanGenerator(
-                    timeProvider,
-                    RuleBasedPlanFactory(catalog),
-                    PlanEntityMapper(FakeIdProvider(), timeProvider, catalog)
-                ),
+            planGenerator = rulePlanGenerator(timeProvider),
             sessionRepository = sessionRepository,
             timeProvider = timeProvider,
             aiPlanReviewEditor = AiPlanReviewEditor(validator, eligibilityPolicy),
@@ -111,6 +107,7 @@ class PlanViewModelAiReviewTest {
                 com.example.ironpath.domain.planner.RulePlanReviewEditor(
                     com.example.ironpath.testutil.FakeIdProvider()
                 ),
+            rulePlanChecker = RulePlanChecker(catalog),
             recordRepository = mockk(relaxed = true),
             exerciseCatalog = com.example.ironpath.domain.planner.DefaultExerciseCatalog(),
             savedStateHandle = handle,
@@ -120,7 +117,7 @@ class PlanViewModelAiReviewTest {
 
     @Test
     fun `late AI result preserves a rule draft and its Undo`() = runTest {
-        viewModel.generatePlan(PlanningGoal.STRENGTH, setOf(1))
+        viewModel.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
         val exercise = viewModel.generatedPlan.value!!.exercises.first()
         viewModel.removeRuleExercise(exercise.id)
         val edited = viewModel.generatedPlan.value

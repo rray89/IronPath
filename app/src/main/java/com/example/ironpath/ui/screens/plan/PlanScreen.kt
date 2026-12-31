@@ -59,8 +59,8 @@ import com.example.ironpath.data.local.entity.PlannedWorkout
 import com.example.ironpath.data.local.entity.WeeklyPlan
 import com.example.ironpath.data.local.entity.WorkoutStatus
 import com.example.ironpath.domain.planner.Equipment
+import com.example.ironpath.domain.planner.ExerciseCatalogEntry
 import com.example.ironpath.domain.planner.ExerciseCatalogId
-import com.example.ironpath.domain.planner.ExerciseCautionTag
 import com.example.ironpath.domain.planner.ExerciseDraft
 import com.example.ironpath.domain.planner.GeneratedPlan
 import com.example.ironpath.domain.planner.PlanningGoal
@@ -147,13 +147,26 @@ fun PlanScreen(
         onDayToggled = intakeViewModel::toggleDay,
         onExperienceSelected = intakeViewModel::setExperience,
         onEquipmentToggled = intakeViewModel::toggleEquipment,
-        onCautionTagToggled = intakeViewModel::toggleCautionTag,
+        rulesActions =
+            remember(intakeViewModel) {
+                PlanningRulesActions(
+                    onAreaRuleSelected = intakeViewModel::setAreaRule,
+                    onExerciseAvoided = intakeViewModel::setExerciseAvoided,
+                    onGoLightReductionChanged = intakeViewModel::setGoLightReduction,
+                    onAdviceChanged = intakeViewModel::setAdvice,
+                    onAdviceReset = intakeViewModel::resetAdvice,
+                )
+            },
+        avoidableExercises = intakeViewModel.avoidableExercises,
         onInjuryNotesChanged = intakeViewModel::setInjuryNotes,
         onPreferencesChanged = intakeViewModel::setExercisePreferences,
         onDislikesChanged = intakeViewModel::setExerciseDislikes,
         onGenerate = {
             intakeViewModel.discardGeneration()
-            viewModel.generatePlan(intakeState.goal, intakeState.selectedDays)
+            val revision = intakeViewModel.inputRevision
+            viewModel.generatePlan(intakeState.toPlanningIntake()) {
+                intakeViewModel.inputRevision == revision
+            }
         },
         onGenerateWithAi = { intakeViewModel.generateWithAi(viewModel.targetWeekStart()) },
         onCancelAiGeneration = intakeViewModel::cancelGeneration,
@@ -208,7 +221,6 @@ internal fun PlanContent(
     onDayToggled: (Int) -> Unit,
     onExperienceSelected: (TrainingExperience) -> Unit,
     onEquipmentToggled: (Equipment) -> Unit,
-    onCautionTagToggled: (ExerciseCautionTag) -> Unit,
     onInjuryNotesChanged: (String) -> Unit,
     onPreferencesChanged: (String) -> Unit,
     onDislikesChanged: (String) -> Unit,
@@ -243,6 +255,8 @@ internal fun PlanContent(
     onPlanNextWeek: () -> Unit = {},
     onCancelPlanning: () -> Unit = {},
     onGenerateWithSharedNotes: (Long, PlannerIntakeUiState) -> Unit = { _, _ -> },
+    rulesActions: PlanningRulesActions = PlanningRulesActions(),
+    avoidableExercises: List<ExerciseCatalogEntry> = emptyList(),
 ) {
     val generationAction = if (uiState is PlanUiState.AiReview) onRegenerateAi else onGenerateWithAi
     var confirmNotes by
@@ -334,7 +348,8 @@ internal fun PlanContent(
                         onDayToggled = onDayToggled,
                         onExperienceSelected = onExperienceSelected,
                         onEquipmentToggled = onEquipmentToggled,
-                        onCautionTagToggled = onCautionTagToggled,
+                        rulesActions = rulesActions,
+                        avoidableExercises = avoidableExercises,
                         onInjuryNotesChanged = onInjuryNotesChanged,
                         onPreferencesChanged = onPreferencesChanged,
                         onDislikesChanged = onDislikesChanged,
@@ -351,6 +366,7 @@ internal fun PlanContent(
                 is PlanUiState.Review ->
                     RulePlanReviewScreen(
                         generated = uiState.generated,
+                        check = uiState.check,
                         onMoveWorkout = onMoveRuleWorkout,
                         onEditExercise = onEditRuleExercise,
                         onAddExercise = onAddRuleExercise,
@@ -426,7 +442,6 @@ internal fun PlanContent(
         onDayToggled = onDayToggled,
         onExperienceSelected = {},
         onEquipmentToggled = {},
-        onCautionTagToggled = {},
         onInjuryNotesChanged = {},
         onPreferencesChanged = {},
         onDislikesChanged = {},
@@ -455,7 +470,8 @@ private fun PlanSetupScreen(
     onDayToggled: (Int) -> Unit,
     onExperienceSelected: (TrainingExperience) -> Unit,
     onEquipmentToggled: (Equipment) -> Unit,
-    onCautionTagToggled: (ExerciseCautionTag) -> Unit,
+    rulesActions: PlanningRulesActions,
+    avoidableExercises: List<ExerciseCatalogEntry>,
     onInjuryNotesChanged: (String) -> Unit,
     onPreferencesChanged: (String) -> Unit,
     onDislikesChanged: (String) -> Unit,
@@ -593,33 +609,27 @@ private fun PlanSetupScreen(
             )
         }
 
-        SetupSectionTitle("Movement Limits")
-        Text(
-            text = "Skip exercises carrying any selected caution tag.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        SetupSectionTitle("Your Rules")
+        PlanningRulesSection(
+            rules = intakeState.rules,
+            exercises = avoidableExercises,
+            actions = rulesActions,
+            message = intakeState.rulesMessage,
         )
-        Spacer(Modifier.height(8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ExerciseCautionTag.entries.forEach { tag ->
-                ToggleChip(
-                    label = tag.displayText(),
-                    selected = tag in intakeState.forbiddenCautionTags,
-                    onClick = { onCautionTagToggled(tag) },
-                    modifier = Modifier.testTag(TestTags.planCaution(tag.name)),
-                )
-            }
-        }
 
         SetupSectionTitle("Training Notes")
+        val aiReadsNotes =
+            !remotePlanningExperimentState.enabled ||
+                remotePlanningExperimentState.canShareTrainingNotes
+        val aiUse =
+            if (aiReadsNotes) "AI reads this as context." else "Not sent to the selected AI."
         PlanningTextField(
             value = intakeState.injuryNotes,
             onValueChange = onInjuryNotesChanged,
             label = "Injury notes",
-            supportingText = "Context only. IronPath does not provide medical advice.",
+            supportingText =
+                "$aiUse It is not a limit: to leave something out, choose Avoid above. " +
+                    "IronPath does not provide medical advice.",
             modifier = Modifier.testTag(TestTags.PLAN_INJURY_NOTES),
         )
         Spacer(Modifier.height(12.dp))
@@ -627,7 +637,8 @@ private fun PlanSetupScreen(
             value = intakeState.exercisePreferences,
             onValueChange = onPreferencesChanged,
             label = "Exercise preferences",
-            supportingText = "Movements you enjoy or want to prioritize.",
+            supportingText =
+                "$aiUse The rule-based planner looks for exercise names, such as \"goblet squats\".",
             modifier = Modifier.testTag(TestTags.PLAN_PREFERENCES),
         )
         Spacer(Modifier.height(12.dp))
@@ -635,7 +646,8 @@ private fun PlanSetupScreen(
             value = intakeState.exerciseDislikes,
             onValueChange = onDislikesChanged,
             label = "Exercise dislikes",
-            supportingText = "A soft preference unless covered by a movement limit above.",
+            supportingText =
+                "$aiUse The rule-based planner swaps exercises you name here when it can.",
             modifier = Modifier.testTag(TestTags.PLAN_DISLIKES),
         )
 
@@ -649,6 +661,7 @@ private fun PlanSetupScreen(
         }
 
         Spacer(Modifier.height(32.dp))
+        PlanningRulesSummary(intakeState, avoidableExercises)
 
         val remoteFailure = aiGenerationState.remoteFailure()
         if (aiAvailable) {
@@ -728,7 +741,7 @@ private fun PlanningTextField(
 }
 
 @Composable
-private fun ToggleChip(
+internal fun ToggleChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -873,7 +886,7 @@ private fun com.example.ironpath.domain.planner.PlanningFailure.userMessage(): S
     }
 
 @Composable
-private fun GoalChip(
+internal fun GoalChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,

@@ -1,8 +1,11 @@
 package com.example.ironpath.ui.screens.plan
 
 import androidx.lifecycle.SavedStateHandle
+import com.example.ironpath.domain.planner.AdviceKind
+import com.example.ironpath.domain.planner.AdviceSetting
 import com.example.ironpath.domain.planner.AiPlanningCandidate
 import com.example.ironpath.domain.planner.AiPlanningCoordinator
+import com.example.ironpath.domain.planner.AreaRule
 import com.example.ironpath.domain.planner.DefaultExerciseCatalog
 import com.example.ironpath.domain.planner.Equipment
 import com.example.ironpath.domain.planner.ExerciseCatalogIds
@@ -20,13 +23,16 @@ import com.example.ironpath.domain.planner.PlanningProgress
 import com.example.ironpath.domain.planner.PlanningProviderMetadata
 import com.example.ironpath.domain.planner.PlanningRequest
 import com.example.ironpath.domain.planner.PlanningResult
+import com.example.ironpath.domain.planner.PlanningRules
 import com.example.ironpath.domain.planner.RecentTrainingSummary
 import com.example.ironpath.domain.planner.RemoteFailureKind
 import com.example.ironpath.domain.planner.RemotePlanningExperiment
 import com.example.ironpath.domain.planner.RemotePlanningExperimentState
 import com.example.ironpath.domain.planner.RemotePlanningOption
+import com.example.ironpath.domain.planner.SavedPlanningRules
 import com.example.ironpath.domain.planner.TrainingExperience
 import com.example.ironpath.domain.planner.WorkoutDraft
+import com.example.ironpath.testutil.FakePlanningRulesRepository
 import com.example.ironpath.testutil.FakeTimeProvider
 import com.example.ironpath.util.MainDispatcherRule
 import java.time.DayOfWeek
@@ -52,6 +58,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlannerIntakeViewModelTest {
+    private val rulesRepository = FakePlanningRulesRepository()
     @get:Rule val mainDispatcherRule = MainDispatcherRule()
 
     private val catalog = DefaultExerciseCatalog()
@@ -387,7 +394,7 @@ class PlannerIntakeViewModelTest {
             original.toggleDay(5)
             original.setExperience(TrainingExperience.BEGINNER)
             original.toggleEquipment(Equipment.BARBELL)
-            original.toggleCautionTag(ExerciseCautionTag.SHOULDER)
+            original.setAreaRule(ExerciseCautionTag.SHOULDER, AreaRule.AVOID)
             original.setInjuryNotes("Previous shoulder irritation")
             original.setExercisePreferences("Prefer dumbbells")
             original.setExerciseDislikes("Avoid burpees")
@@ -402,7 +409,7 @@ class PlannerIntakeViewModelTest {
             assertTrue(Equipment.BARBELL !in restored.intakeState.value.availableEquipment)
             assertEquals(
                 setOf(ExerciseCautionTag.SHOULDER),
-                restored.intakeState.value.forbiddenCautionTags,
+                restored.intakeState.value.rules.avoidedAreas,
             )
             assertEquals("Previous shoulder irritation", restored.intakeState.value.injuryNotes)
             assertEquals("Prefer dumbbells", restored.intakeState.value.exercisePreferences)
@@ -724,6 +731,92 @@ class PlannerIntakeViewModelTest {
                     }
         }
 
+    @Test
+    fun `rules are kept after accepting a plan while the rest of the intake resets`() = runTest {
+        val viewModel = createViewModelWithEngines(engines = emptyMap())
+        viewModel.setAreaRule(ExerciseCautionTag.KNEE, AreaRule.AVOID)
+        viewModel.setExerciseAvoided(ExerciseCatalogIds.BURPEES, true)
+        viewModel.setGoLightReduction(30)
+        viewModel.setAdvice(AdviceKind.WEEKLY_SETS, AdviceSetting(60))
+        viewModel.setInjuryNotes("Sore knee")
+        runCurrent()
+        val rules = viewModel.intakeState.value.rules
+
+        viewModel.resetAfterAcceptance()
+
+        assertEquals(rules, viewModel.intakeState.value.rules)
+        assertEquals("", viewModel.intakeState.value.injuryNotes)
+        assertEquals(setOf(ExerciseCautionTag.KNEE), rules.avoidedAreas)
+        assertEquals(setOf(ExerciseCatalogIds.BURPEES), rules.avoidedExerciseIds)
+        assertEquals(30, rules.goLightReductionPercent)
+        assertEquals(60, rules.advice(AdviceKind.WEEKLY_SETS).limit)
+        viewModel.resetAdvice()
+        runCurrent()
+        assertEquals(120, viewModel.intakeState.value.rules.advice(AdviceKind.WEEKLY_SETS).limit)
+    }
+
+    @Test
+    fun `injury notes without any limit show a reminder but do not stop generation`() = runTest {
+        val viewModel = createViewModelWithEngines(engines = emptyMap())
+        viewModel.toggleDay(1)
+        viewModel.setInjuryNotes("  ")
+        assertFalse(viewModel.intakeState.value.showInjuryNotesReminder)
+
+        viewModel.setInjuryNotes("Sore knee")
+
+        assertTrue(viewModel.intakeState.value.showInjuryNotesReminder)
+        assertTrue(viewModel.intakeState.value.canGenerateWithAi)
+        assertTrue(viewModel.intakeState.value.canGenerateRuleBased)
+
+        viewModel.setAreaRule(ExerciseCautionTag.KNEE, AreaRule.GO_LIGHT)
+        runCurrent()
+        assertFalse(viewModel.intakeState.value.showInjuryNotesReminder)
+    }
+
+    @Test
+    fun `every edit raises the input revision before a rule is even saved`() = runTest {
+        val viewModel = createViewModelWithEngines(engines = emptyMap())
+        rulesRepository.writesSucceed = false
+        val start = viewModel.inputRevision
+
+        viewModel.setAreaRule(ExerciseCautionTag.KNEE, AreaRule.AVOID)
+        val afterRule = viewModel.inputRevision
+        viewModel.setExerciseDislikes("burpees")
+
+        assertTrue(afterRule > start)
+        assertTrue(viewModel.inputRevision > afterRule)
+    }
+
+    @Test
+    fun `a rule that could not be saved is not used and says so`() = runTest {
+        val viewModel = createViewModelWithEngines(engines = emptyMap())
+        rulesRepository.writesSucceed = false
+
+        viewModel.setAreaRule(ExerciseCautionTag.KNEE, AreaRule.AVOID)
+        runCurrent()
+
+        assertFalse(viewModel.intakeState.value.rules.hasLimits)
+        assertTrue(viewModel.intakeState.value.rulesMessage!!.startsWith("Could not save"))
+    }
+
+    @Test
+    fun `unreadable rules are reported instead of silently planning without them`() = runTest {
+        rulesRepository.rules.value = SavedPlanningRules(PlanningRules(), readable = false)
+
+        val viewModel = createViewModelWithEngines(engines = emptyMap())
+        runCurrent()
+
+        assertTrue(viewModel.intakeState.value.rulesMessage!!.contains("could not be read"))
+    }
+
+    @Test
+    fun `no plan can be generated before the saved rules are read`() {
+        val state = PlannerIntakeUiState(selectedDays = setOf(1), rulesLoaded = false)
+
+        assertFalse(state.canGenerateRuleBased)
+        assertFalse(state.canGenerateWithAi)
+    }
+
     private fun createViewModelWithEngines(
         handle: SavedStateHandle = SavedStateHandle(),
         engines: Map<PlanningEngineType, PlanningEngine>,
@@ -753,6 +846,8 @@ class PlannerIntakeViewModelTest {
             planningHistoryProvider = planningHistoryProvider,
             timeProvider = timeProvider,
             remotePlanningExperiment = remotePlanningExperiment,
+            planningRulesRepository = rulesRepository,
+            exerciseCatalog = catalog,
         )
     }
 

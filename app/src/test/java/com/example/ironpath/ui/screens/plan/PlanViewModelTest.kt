@@ -7,10 +7,18 @@ import com.example.ironpath.data.local.entity.WeeklyPlan
 import com.example.ironpath.data.local.entity.WorkoutStatus
 import com.example.ironpath.data.repository.PlanRepository
 import com.example.ironpath.data.repository.SessionRepository
+import com.example.ironpath.domain.planner.DefaultExerciseCatalog
+import com.example.ironpath.domain.planner.ExerciseCautionTag
 import com.example.ironpath.domain.planner.GeneratedPlan
+import com.example.ironpath.domain.planner.PlanGenerationResult
 import com.example.ironpath.domain.planner.PlanGenerator
 import com.example.ironpath.domain.planner.PlanningGoal
+import com.example.ironpath.domain.planner.PlanningIntake
+import com.example.ironpath.domain.planner.RuleExerciseForm
+import com.example.ironpath.domain.planner.RulePlanChecker
 import com.example.ironpath.testutil.FakeTimeProvider
+import com.example.ironpath.testutil.avoiding
+import com.example.ironpath.testutil.rulePlanGenerator
 import com.example.ironpath.util.MainDispatcherRule
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -80,8 +88,8 @@ class PlanViewModelTest {
     }
 
     private fun setupReview(plan: GeneratedPlan) {
-        every { planGenerator.generate(any(), any(), any()) } returns plan
-        viewModel.generatePlan(PlanningGoal.STRENGTH, setOf(1))
+        coEvery { planGenerator.generate(any(), any()) } returns PlanGenerationResult.Success(plan)
+        viewModel.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
     }
 
     @Before
@@ -107,6 +115,7 @@ class PlanViewModelTest {
                     com.example.ironpath.domain.planner.RulePlanReviewEditor(
                         com.example.ironpath.testutil.FakeIdProvider()
                     ),
+                rulePlanChecker = RulePlanChecker(DefaultExerciseCatalog()),
                 recordRepository = mockk(relaxed = true),
                 exerciseCatalog = com.example.ironpath.domain.planner.DefaultExerciseCatalog(),
                 savedStateHandle = androidx.lifecycle.SavedStateHandle(),
@@ -258,6 +267,7 @@ class PlanViewModelTest {
                     com.example.ironpath.domain.planner.RulePlanReviewEditor(
                         com.example.ironpath.testutil.FakeIdProvider()
                     ),
+                rulePlanChecker = RulePlanChecker(DefaultExerciseCatalog()),
                 recordRepository = mockk(relaxed = true),
                 exerciseCatalog = com.example.ironpath.domain.planner.DefaultExerciseCatalog(),
                 savedStateHandle = androidx.lifecycle.SavedStateHandle(),
@@ -279,26 +289,106 @@ class PlanViewModelTest {
                 workouts = listOf(makeWorkout("w1", 1)),
                 exercises = listOf(makeExercise("ex1", "w1")),
             )
-        every { planGenerator.generate(PlanningGoal.STRENGTH, setOf(1), any()) } returns expected
+        coEvery { planGenerator.generate(any(), any()) } returns
+            PlanGenerationResult.Success(expected)
 
-        viewModel.generatePlan(PlanningGoal.STRENGTH, setOf(1))
+        viewModel.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
 
         assertEquals(expected, viewModel.generatedPlan.value)
     }
 
     @Test
+    fun `a plan that cannot be built shows why and stays in setup`() = runTest {
+        coEvery { planGenerator.generate(any(), any()) } returns
+            PlanGenerationResult.Failure("No exercise fits")
+
+        viewModel.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
+
+        assertNull(viewModel.generatedPlan.value)
+        assertEquals("No exercise fits", viewModel.saveState.value.error)
+
+        coEvery { planGenerator.generate(any(), any()) } throws IllegalStateException()
+        viewModel.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
+        assertEquals("Could not build a plan. Try again.", viewModel.saveState.value.error)
+    }
+
+    @Test
+    fun `a plan built from setup that has changed since is not shown`() = runTest {
+        val release = CompletableDeferred<Unit>()
+        coEvery { planGenerator.generate(any(), any()) } coAnswers
+            {
+                release.await()
+                PlanGenerationResult.Success(makeGeneratedPlan(emptyList(), emptyList()))
+            }
+        var current = true
+        viewModel.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1))) { current }
+
+        current = false
+        release.complete(Unit)
+
+        assertNull(viewModel.generatedPlan.value)
+        assertEquals(
+            "Your setup changed before the plan was ready. Generate again.",
+            viewModel.saveState.value.error,
+        )
+    }
+
+    @Test
+    fun `leaving setup drops a plan that is still being built`() = runTest {
+        val release = CompletableDeferred<Unit>()
+        coEvery { planGenerator.generate(any(), any()) } coAnswers
+            {
+                release.await()
+                PlanGenerationResult.Success(makeGeneratedPlan(emptyList(), emptyList()))
+            }
+        viewModel.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
+
+        assertTrue(viewModel.cancelPlanning())
+        release.complete(Unit)
+
+        assertNull(viewModel.generatedPlan.value)
+    }
+
+    @Test
+    fun `an avoided exercise typed into the review cannot be accepted`() = runTest {
+        val generator = rulePlanGenerator(timeProvider)
+        coEvery { planGenerator.generate(any(), any()) } coAnswers
+            {
+                generator.generate(firstArg())
+            }
+        viewModel.generatePlan(
+            PlanningIntake(
+                PlanningGoal.STRENGTH,
+                setOf(1),
+                rules = avoiding(ExerciseCautionTag.KNEE),
+            )
+        )
+        val workoutId = viewModel.generatedPlan.value!!.workouts.single().id
+        viewModel.addRuleExercise(workoutId, RuleExerciseForm("Leg Press", "3", "10", "20"))
+
+        viewModel.acceptPlan {}
+        coVerify(exactly = 0) { planRepository.createPlan(any(), any(), any(), any()) }
+
+        viewModel.removeRuleExercise(viewModel.generatedPlan.value!!.exercises.last().id)
+        viewModel.acceptPlan {}
+        coVerify(exactly = 1) { planRepository.createPlan(any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `generatePlan does nothing when no days selected`() {
-        viewModel.generatePlan(PlanningGoal.STRENGTH, emptySet())
+        viewModel.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, emptySet()))
 
         assertNull(viewModel.generatedPlan.value)
     }
 
     @Test
     fun `generatePlan does not query edit-only exercise suggestions`() = runTest {
-        every { planGenerator.generate(any(), any(), any()) } returns
-            makeGeneratedPlan(listOf(makeWorkout("w1", 1)), emptyList())
+        coEvery { planGenerator.generate(any(), any()) } returns
+            PlanGenerationResult.Success(
+                makeGeneratedPlan(listOf(makeWorkout("w1", 1)), emptyList())
+            )
 
-        viewModel.generatePlan(PlanningGoal.STRENGTH, setOf(1))
+        viewModel.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
 
         coVerify(exactly = 0) { planRepository.getAllExerciseNames() }
     }
@@ -336,6 +426,7 @@ class PlanViewModelTest {
                     com.example.ironpath.domain.planner.RulePlanReviewEditor(
                         com.example.ironpath.testutil.FakeIdProvider()
                     ),
+                rulePlanChecker = RulePlanChecker(DefaultExerciseCatalog()),
                 recordRepository = mockk(relaxed = true),
                 exerciseCatalog = com.example.ironpath.domain.planner.DefaultExerciseCatalog(),
                 savedStateHandle = androidx.lifecycle.SavedStateHandle(),
@@ -386,6 +477,7 @@ class PlanViewModelTest {
                     com.example.ironpath.domain.planner.RulePlanReviewEditor(
                         com.example.ironpath.testutil.FakeIdProvider()
                     ),
+                rulePlanChecker = RulePlanChecker(DefaultExerciseCatalog()),
                 recordRepository = mockk(relaxed = true),
                 exerciseCatalog = com.example.ironpath.domain.planner.DefaultExerciseCatalog(),
                 savedStateHandle = androidx.lifecycle.SavedStateHandle(),

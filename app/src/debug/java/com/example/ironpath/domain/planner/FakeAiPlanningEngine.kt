@@ -21,7 +21,7 @@ class FakeAiPlanningEngine @Inject constructor(private val exerciseCatalog: Exer
                     entry.requiredEquipment.all(request.intake.availableEquipment::contains) &&
                     (request.intake.experience != TrainingExperience.BEGINNER ||
                         entry.beginnerSuitable) &&
-                    entry.cautionTags.none(request.intake.forbiddenCautionTags::contains)
+                    !entry.isAvoided(request.intake.rules)
             }
         if (candidates.isEmpty()) {
             return PlanningResult.Failure(
@@ -53,9 +53,9 @@ class FakeAiPlanningEngine @Inject constructor(private val exerciseCatalog: Exer
                                 sets = if (request.goal == PlanningGoal.MAINTENANCE) 2 else 3,
                                 reps = if (request.goal == PlanningGoal.STRENGTH) 6 else 10,
                                 targetWeightKg =
-                                    entry.seedTargetLoadKg(
-                                        request.intake.recentTraining.exerciseLoads
-                                    ),
+                                    entry
+                                        .startingLoad(request.intake.recentTraining.exerciseLoads)
+                                        .weightKg,
                             )
                         ),
                 )

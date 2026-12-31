@@ -87,7 +87,7 @@ internal constructor(
                     is OnDeviceDraftMapping.Success -> {
                         when (
                             val validation =
-                                planValidator.validate(
+                                planValidator.adjustAndValidate(
                                     mapping.draft,
                                     request.validationContext(type),
                                 )

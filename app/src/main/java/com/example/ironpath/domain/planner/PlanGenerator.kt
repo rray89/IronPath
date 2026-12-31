@@ -12,37 +12,56 @@ data class GeneratedPlan(
     val plan: WeeklyPlan,
     val workouts: List<PlannedWorkout>,
     val exercises: List<PlannedExercise>,
+    /** What the review needs beyond the saved entities. It is never stored. */
+    val reviewInfo: PlanReviewInfo? = null,
 )
 
+data class PlanReviewInfo(
+    val context: PlanValidationContext,
+    val adjustments: List<String> = emptyList(),
+    val unusedNotes: Set<TrainingNoteField> = emptySet(),
+    /** Planned exercise IDs whose weight is the app's default, not based on history. */
+    val defaultWeightExerciseIds: Set<String> = emptySet(),
+)
+
+sealed interface PlanGenerationResult {
+    data class Success(val plan: GeneratedPlan) : PlanGenerationResult
+
+    data class Failure(val message: String) : PlanGenerationResult
+}
+
+/**
+ * The setup screen's rule-based button. It asks the same coordinator as the AI flow, so both get
+ * the same rules, history and checks, and only the review screen differs.
+ */
 @Singleton
 class PlanGenerator
 @Inject
 internal constructor(
     private val timeProvider: TimeProvider,
-    private val planFactory: RuleBasedPlanFactory,
+    private val planningCoordinator: AiPlanningCoordinator,
+    private val historyProvider: PlanningHistoryProvider,
     private val entityMapper: PlanEntityMapper,
 ) {
-
-    fun generate(
-        goal: PlanningGoal,
-        selectedDays: Set<Int>, // 1=Mon..7=Sun (ISO)
+    suspend fun generate(
+        intake: PlanningIntake,
         targetWeekStart: LocalDate = nextPlanningWeekStart(timeProvider.today()),
-    ): GeneratedPlan {
-        require(targetWeekStart.dayOfWeek == java.time.DayOfWeek.MONDAY)
-        val draft =
-            planFactory.create(
-                request =
-                    PlanningRequest(
-                        targetWeekStart = targetWeekStart,
-                        intake = PlanningIntake(goal = goal, selectedDays = selectedDays),
-                    ),
-                providerMetadata =
-                    PlanningProviderMetadata(
-                        engineType = PlanningEngineType.RULE_BASED,
-                        generationDurationMillis = 0,
-                    ),
+    ): PlanGenerationResult {
+        val request =
+            PlanningRequest(
+                targetWeekStart = targetWeekStart,
+                intake =
+                    intake.copy(recentTraining = historyProvider.loadRecent(timeProvider.today())),
             )
-
-        return entityMapper.mapLegacyRuleBasedDraft(draft)
+        return when (val outcome = planningCoordinator.generateRuleBased(request)) {
+            is AiPlanningOutcome.Validated ->
+                PlanGenerationResult.Success(entityMapper.map(outcome.draft))
+            is AiPlanningOutcome.Invalid -> failure(outcome.violations.map(PlanViolation::message))
+            is AiPlanningOutcome.Failure ->
+                failure((outcome.reason as? PlanningFailure.InvalidRequest)?.violations.orEmpty())
+        }
     }
+
+    private fun failure(messages: List<String>) =
+        PlanGenerationResult.Failure(messages.firstOrNull() ?: "Could not build a plan. Try again.")
 }

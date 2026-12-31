@@ -57,9 +57,7 @@ constructor(
             appendLine(
                 "Equipment: ${intake.availableEquipment.sortedBy(Enum<*>::name).joinToString()}"
             )
-            appendLine(
-                "Forbidden caution tags: ${intake.forbiddenCautionTags.sortedBy(Enum<*>::name).joinToString()}"
-            )
+            appendRules(intake.rules)
             appendLine(
                 "Hard limits: " +
                     "${PlanValidationLimits.MIN_TRAINING_DAYS}-${PlanValidationLimits.MAX_TRAINING_DAYS} workouts; " +
@@ -72,6 +70,17 @@ constructor(
             appendLine(
                 "Exercises marked targetLoadRequired=true need targetWeightKg greater than 0."
             )
+            if (
+                engineType != PlanningEngineType.DEBUG_REMOTE_AI &&
+                    intake.writtenNotes().isNotEmpty()
+            ) {
+                appendLine(
+                    "Take the notes in <user_data> into account: injury notes make choices more " +
+                        "conservative, preferences are favored and dislikes are left out when " +
+                        "another exercise works the same muscle. In the rationale, say in one " +
+                        "sentence how the notes changed the plan. The user's rules above always win."
+                )
+            }
             appendLine("<user_data>")
             val sharingRemoteNotes =
                 engineType == PlanningEngineType.DEBUG_REMOTE_AI &&
@@ -119,10 +128,57 @@ constructor(
                     "- ${entry.id.value} | ${entry.displayName} | " +
                         "muscle=${entry.primaryMuscleGroup.name} | " +
                         "equipment=${entry.requiredEquipment.sortedBy(Enum<*>::name).joinToString()} | " +
-                        "targetLoadRequired=${entry.requiresTargetLoad}"
+                        "targetLoadRequired=${entry.requiresTargetLoad}" +
+                        entry.lightAreas(intake.rules).let { areas ->
+                            if (areas.isEmpty()) ""
+                            else " | goLight=${areas.sorted().joinToString { it.name }}"
+                        }
                 )
             }
             appendLine("Keep weekly volume conservative and obey the typed response schema.")
+        }
+    }
+
+    /**
+     * The same three tiers the user sees in setup, so the model starts from what will be checked.
+     */
+    private fun StringBuilder.appendRules(rules: PlanningRules) {
+        appendLine("The user's rules. The app checks all of them.")
+        if (rules.avoidsAnything) {
+            val areas = rules.avoidedAreas.sorted().joinToString { it.name }
+            val exercises = rules.avoidedExerciseIds.map { it.value }.sorted().joinToString()
+            appendLine(
+                "Avoid, never schedule: ${listOf(areas, exercises).filter(String::isNotEmpty).joinToString()}. " +
+                    "The catalog below already leaves these out."
+            )
+        }
+        if (rules.lightAreas.isNotEmpty()) {
+            appendLine(
+                "Go light for exercises marked goLight: at most ${rules.lightSetsPerExercise} " +
+                    "sets each and ${rules.lightWeeklySetsPerArea} sets a week for each area, " +
+                    "and no more weight than their recent load."
+            )
+        }
+        val suggestions =
+            AdviceKind.entries.mapNotNull { kind ->
+                rules.activeLimit(kind)?.let { limit ->
+                    when (kind) {
+                        AdviceKind.SETS_PER_EXERCISE -> "at most $limit sets per exercise"
+                        AdviceKind.WEEKLY_SETS -> "at most $limit sets in the week"
+                        AdviceKind.MUSCLE_WEEKLY_SETS -> "at most $limit sets a week per muscle"
+                        AdviceKind.MUSCLE_REST_DAYS ->
+                            "at least $limit full days between workouts for the same muscle, " +
+                                "except CORE and FULL_BODY"
+                        AdviceKind.LOAD_INCREASE_PERCENT ->
+                            "raise a recent load by at most $limit% or " +
+                                "${PlanAdvisor.MIN_LOAD_INCREASE_KG} kg, whichever is larger"
+                    }
+                }
+            }
+        if (suggestions.isNotEmpty()) {
+            appendLine(
+                "Suggestions to follow unless they conflict: ${suggestions.joinToString("; ")}."
+            )
         }
     }
 

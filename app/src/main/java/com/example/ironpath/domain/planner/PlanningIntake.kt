@@ -16,7 +16,7 @@ data class PlanningIntake(
     val selectedDays: Set<Int>,
     val experience: TrainingExperience = TrainingExperience.INTERMEDIATE,
     val availableEquipment: Set<Equipment> = Equipment.entries.toSet(),
-    val forbiddenCautionTags: Set<ExerciseCautionTag> = emptySet(),
+    val rules: PlanningRules = PlanningRules(),
     val injuryNotes: String = "",
     val exercisePreferences: String = "",
     val exerciseDislikes: String = "",

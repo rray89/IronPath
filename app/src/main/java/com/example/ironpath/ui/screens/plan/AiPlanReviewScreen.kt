@@ -178,7 +178,7 @@ internal fun AiPlanReviewScreen(
                 Text(
                     text =
                         if (matchesGeneratedDraft) {
-                            "Catalog matches in the generated draft. Shared notes are guidance. Movement Limits are enforced."
+                            "Catalog matches in the generated draft. Shared notes are guidance. Your Rules are enforced."
                         } else {
                             "You edited this draft. DeepSeek received the notes for the original generation."
                         },
@@ -197,6 +197,13 @@ internal fun AiPlanReviewScreen(
                 }
             }
         }
+
+        PlanReviewNotes(
+            adjustments = draft.adjustments,
+            notices = state.review.notices,
+            hasDefaultWeights =
+                draft.workouts.any { it.exercises.any(ExerciseDraft::isDefaultWeight) },
+        )
 
         val messages = draft.warnings + state.review.violations.map { it.message }
         if (messages.isNotEmpty()) {
@@ -381,7 +388,9 @@ private fun AiWorkoutReview(
                     .semantics {
                         contentDescription =
                             "${entry?.displayName ?: exercise.catalogId.value}, " +
-                                "${exercise.prescriptionLabel(entry)}. Edit prescription."
+                                "${exercise.prescriptionLabel(entry)}. " +
+                                (if (exercise.isDefaultWeight) "Default weight. " else "") +
+                                "Edit prescription."
                     }
                     .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -397,6 +406,7 @@ private fun AiWorkoutReview(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (exercise.isDefaultWeight) DefaultWeightTag()
             }
             Icon(
                 imageVector = Icons.Default.Edit,

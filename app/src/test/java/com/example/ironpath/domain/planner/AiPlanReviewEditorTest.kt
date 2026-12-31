@@ -13,7 +13,7 @@ class AiPlanReviewEditorTest {
     private val catalog = DefaultExerciseCatalog()
     private val timeProvider = FakeTimeProvider()
     private val eligibilityPolicy = ExerciseEligibilityPolicy(catalog)
-    private val validator = PlanValidator(catalog, timeProvider, eligibilityPolicy)
+    private val validator = PlanValidator(catalog, timeProvider)
     private val editor = AiPlanReviewEditor(validator, eligibilityPolicy)
     private val targetMonday = LocalDate.parse("2026-07-20")
 
@@ -169,6 +169,37 @@ class AiPlanReviewEditorTest {
         assertSame(originalContext, edited.context)
         assertEquals(targetMonday, edited.context.expectedTargetWeekStart)
         assertEquals(setOf(Equipment.BODYWEIGHT), edited.context.availableEquipment)
+    }
+
+    @Test
+    fun `a default weight stays marked until the user changes it`() {
+        val base = validatedToken()
+        val curl =
+            ExerciseDraft(ExerciseCatalogIds.HAMMER_CURLS, 3, 10, 5.0, isDefaultWeight = true)
+        val draft =
+            base.draft.copy(
+                workouts = listOf(base.draft.workouts.single().copy(exercises = listOf(curl)))
+            )
+        val state =
+            editor.start(
+                (validator.validate(
+                        draft,
+                        base.context.copy(availableEquipment = Equipment.entries.toSet()),
+                    ) as PlanValidationResult.Valid)
+                    .validatedPlan
+            )
+        fun edited(replacement: ExerciseDraft) =
+            editor
+                .replaceExercise(state, 1, curl.catalogId, replacement)
+                .draft
+                .workouts
+                .single()
+                .exercises
+                .single()
+
+        val untagged = curl.copy(isDefaultWeight = false)
+        assertTrue(edited(untagged.copy(sets = 4)).isDefaultWeight)
+        assertFalse(edited(untagged.copy(targetWeightKg = 8.0)).isDefaultWeight)
     }
 
     private fun validatedToken(): ValidatedPlanDraft {

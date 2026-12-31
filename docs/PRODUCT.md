@@ -22,7 +22,10 @@ and reviewing what was done. It is a portfolio project, not a production fitness
 4. **Show what happened.** A missed workout stays not completed. A record comes from a set the
    person logged or typed in, and only when they choose to save it.
 5. **AI has a fallback.** When on-device AI is unavailable, the rule-based planner still works.
-6. **One week at a time.** Weeks run Monday to Sunday. Accepting a new week archives the old one.
+6. **Rules are the person's own.** Every limit on a plan is visible before generating and can
+   be changed. Only what they choose to avoid blocks a plan. The app says what it adjusted and
+   why, when a weight is only a default, and which notes it could not use.
+7. **One week at a time.** Weeks run Monday to Sunday. Accepting a new week archives the old one.
 
 ## Out of scope
 

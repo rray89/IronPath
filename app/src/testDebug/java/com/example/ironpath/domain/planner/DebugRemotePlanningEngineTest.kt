@@ -1,6 +1,7 @@
 package com.example.ironpath.domain.planner
 
 import com.example.ironpath.testutil.FakeTimeProvider
+import com.example.ironpath.testutil.avoiding
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -97,7 +98,7 @@ class DebugRemotePlanningEngineTest {
                     intake =
                         original.intake.copy(
                             availableEquipment = setOf(Equipment.BODYWEIGHT),
-                            forbiddenCautionTags = setOf(ExerciseCautionTag.HIGH_IMPACT),
+                            rules = avoiding(ExerciseCautionTag.HIGH_IMPACT),
                             injuryNotes = "High impact $text",
                             exercisePreferences = "Push-ups and Barbell Bench Press $text",
                             exerciseDislikes = "Walking Lunges $text",
@@ -150,7 +151,7 @@ class DebugRemotePlanningEngineTest {
             assertTrue(explanation, explanation.contains("Push-Ups", ignoreCase = true))
             assertTrue(explanation, explanation.contains("Barbell Bench Press", ignoreCase = true))
             assertTrue(explanation, explanation.contains("equipment", ignoreCase = true))
-            assertTrue(explanation, explanation.contains("Movement Limits"))
+            assertTrue(explanation, explanation.contains("Your Rules"))
             assertTrue(explanation, explanation.contains("Walking Lunges", ignoreCase = true))
 
             subject.generate(filled)
@@ -359,7 +360,7 @@ class DebugRemotePlanningEngineTest {
             PlanningFailure.Remote(
                 RemotePlanningRoute.GEMINI.label,
                 RemoteFailureKind.VALIDATION,
-                listOf("MON · push-ups · Sets must be between 1 and 6.")
+                listOf("MON · push-ups · Sets must be between 1 and 20.")
             ),
             (result as PlanningResult.Failure).reason,
         )
@@ -679,18 +680,24 @@ class DebugRemotePlanningEngineTest {
             }
             assertTrue(sent.userPrompt.contains("Selected ISO days: 1"))
             assertTrue(sent.userPrompt.contains("Goal: STRENGTH"))
+            val draft = (result as PlanningResult.Success).draft
             assertEquals(
-                PlanningResult.Failure(
-                    PlanningFailure.Remote(
-                        RemotePlanningRoute.GEMINI.label,
-                        RemoteFailureKind.VALIDATION,
-                        listOf(
-                            "MON · barbell-bench-press · Target weight increases too quickly from recent history."
-                        )
-                    )
-                ),
-                result,
+                100.0,
+                draft.workouts.single().exercises.single().targetWeightKg,
+                0.0,
             )
+            assertEquals(
+                "Barbell Bench Press goes from 77.7 kg to 100 kg. Your suggestion is up to 10% " +
+                    "or 2.5 kg more, whichever is larger.",
+                PlanAdvisor(DefaultExerciseCatalog())
+                    .advise(
+                        draft,
+                        privateRequest.validationContext(PlanningEngineType.DEBUG_REMOTE_AI),
+                    )
+                    .single { it.code == PlanNoticeCode.LOAD_INCREASE }
+                    .message,
+            )
+            assertEquals(TrainingNoteField.entries.toSet(), draft.unusedNotes)
             assertEquals(1, transport.calls)
             val withoutHistory =
                 engine(
@@ -698,7 +705,10 @@ class DebugRemotePlanningEngineTest {
                         FakeRemotePlanningTransport(RemotePlanningTransportResult.Success(proposal))
                     )
                     .generate(original)
-            assertTrue(withoutHistory is PlanningResult.Success)
+            val untested = (withoutHistory as PlanningResult.Success).draft
+            val bench = untested.workouts.single().exercises.single()
+            assertEquals(20.0, bench.targetWeightKg, 0.0)
+            assertTrue(bench.isDefaultWeight)
         }
 
     @Test
@@ -747,7 +757,10 @@ class DebugRemotePlanningEngineTest {
             planValidator = validator,
             timeoutMillis = timeoutMillis,
             trainingNotesEvidence =
-                SharedTrainingNotesEvidence(catalog, ExerciseEligibilityPolicy(catalog)),
+                SharedTrainingNotesEvidence(
+                    TrainingNotesMatcher(catalog),
+                    ExerciseEligibilityPolicy(catalog)
+                ),
         )
 
     private fun request() =

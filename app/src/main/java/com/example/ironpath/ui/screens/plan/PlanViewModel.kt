@@ -17,12 +17,15 @@ import com.example.ironpath.domain.planner.ExerciseCatalogEntry
 import com.example.ironpath.domain.planner.ExerciseCatalogId
 import com.example.ironpath.domain.planner.ExerciseDraft
 import com.example.ironpath.domain.planner.GeneratedPlan
+import com.example.ironpath.domain.planner.PlanGenerationResult
 import com.example.ironpath.domain.planner.PlanGenerator
-import com.example.ironpath.domain.planner.PlanningGoal
+import com.example.ironpath.domain.planner.PlanningIntake
 import com.example.ironpath.domain.planner.RemotePlanningExperiment
 import com.example.ironpath.domain.planner.RuleBasedWorkoutTemplates
 import com.example.ironpath.domain.planner.RuleExerciseForm
 import com.example.ironpath.domain.planner.RuleExerciseRemoval
+import com.example.ironpath.domain.planner.RulePlanCheck
+import com.example.ironpath.domain.planner.RulePlanChecker
 import com.example.ironpath.domain.planner.RulePlanReviewEditor
 import com.example.ironpath.domain.planner.ValidatedPlanDraft
 import com.example.ironpath.domain.planner.ValidatedPlanDraftMapper
@@ -63,6 +66,7 @@ constructor(
     private val profileGenerationToken: ProfileGenerationToken? = null,
     private val savedStateHandle: SavedStateHandle,
     private val rulePlanReviewEditor: RulePlanReviewEditor,
+    private val rulePlanChecker: RulePlanChecker,
     recordRepository: RecordRepository,
     exerciseCatalog: ExerciseCatalog,
     private val remotePlanningExperiment: RemotePlanningExperiment? = null,
@@ -84,6 +88,7 @@ constructor(
 
     private var acceptInProgress = false
     private var aiAcceptJob: Job? = null
+    private var ruleGenerationJob: Job? = null
     private var reviewConfigurationRevision: Long? = null
     private val setupSourceId =
         savedStateHandle.getStateFlow<String?>("next_week_setup_source", null)
@@ -147,7 +152,8 @@ constructor(
                 when {
                     snapshot == null -> PlanUiState.Loading
                     aiReview != null -> PlanUiState.AiReview(aiReview)
-                    generated != null -> PlanUiState.Review(generated)
+                    generated != null ->
+                        PlanUiState.Review(generated, rulePlanChecker.check(generated))
                     snapshot.plan == null || setupSource == snapshot.plan.id -> PlanUiState.Setup
                     else -> {
                         val today = timeProvider.today()
@@ -196,6 +202,7 @@ constructor(
 
     fun cancelPlanning(): Boolean {
         if (acceptInProgress) return false
+        ruleGenerationJob?.cancel()
         _ruleUndo.value = null
         _generatedPlan.value = null
         clearAiReview()
@@ -204,13 +211,39 @@ constructor(
         return true
     }
 
-    fun generatePlan(goal: PlanningGoal, selectedDays: Set<Int>) {
-        if (selectedDays.isEmpty() || acceptInProgress) return
-        val generated = planGenerator.generate(goal, selectedDays, targetWeekStart())
-        _saveState.value = PlanSaveUiState()
-        clearAiReview()
-        _ruleUndo.value = null
-        _generatedPlan.value = generated
+    /** [isCurrent] turns false once setup changes, because the plan would follow old rules. */
+    fun generatePlan(intake: PlanningIntake, isCurrent: () -> Boolean = { true }) {
+        if (intake.selectedDays.isEmpty() || acceptInProgress) return
+        ruleGenerationJob?.cancel()
+        ruleGenerationJob =
+            viewModelScope.launch {
+                val result =
+                    try {
+                        planGenerator.generate(intake, targetWeekStart())
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (_: Exception) {
+                        PlanGenerationResult.Failure("Could not build a plan. Try again.")
+                    }
+                if (acceptInProgress) return@launch
+                if (!isCurrent()) {
+                    _saveState.value =
+                        PlanSaveUiState(
+                            error = "Your setup changed before the plan was ready. Generate again."
+                        )
+                    return@launch
+                }
+                when (result) {
+                    is PlanGenerationResult.Failure ->
+                        _saveState.value = PlanSaveUiState(error = result.message)
+                    is PlanGenerationResult.Success -> {
+                        _saveState.value = PlanSaveUiState()
+                        clearAiReview()
+                        _ruleUndo.value = null
+                        _generatedPlan.value = result.plan
+                    }
+                }
+            }
     }
 
     fun enterAiReview(
@@ -327,6 +360,7 @@ constructor(
     fun backToSetup() {
         if (acceptInProgress && aiAcceptJob?.isActive != true) return
         aiAcceptJob?.cancel()
+        ruleGenerationJob?.cancel()
         savedStateHandle["next_week_setup_source"] = persisted.value?.plan?.id
         _saveState.value = PlanSaveUiState()
         _ruleUndo.value = null
@@ -345,6 +379,7 @@ constructor(
         }
         val generated = _generatedPlan.value ?: return
         if (generated.workouts.isEmpty()) return
+        if (rulePlanChecker.check(generated).blockers.isNotEmpty()) return
         acceptInProgress = true
         _saveState.value = PlanSaveUiState(isSaving = true)
         viewModelScope.launch {
@@ -517,7 +552,10 @@ sealed interface PlanUiState {
 
     data object Setup : PlanUiState
 
-    data class Review(val generated: GeneratedPlan) : PlanUiState
+    data class Review(
+        val generated: GeneratedPlan,
+        val check: RulePlanCheck = RulePlanCheck(),
+    ) : PlanUiState
 
     data class AiReview(val review: AiPlanReviewUiState) : PlanUiState
 

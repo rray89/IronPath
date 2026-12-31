@@ -34,8 +34,13 @@ data class PlanDraft(
     val targetWeekStart: LocalDate,
     val workouts: List<WorkoutDraft>,
     val rationale: String? = null,
+    /** Written by the provider. */
     val warnings: List<String> = emptyList(),
     val providerMetadata: PlanningProviderMetadata,
+    /** Written by the app: what it changed to follow the user's rules and intake. */
+    val adjustments: List<String> = emptyList(),
+    /** Notes the user wrote that this provider could not take into account. */
+    val unusedNotes: Set<TrainingNoteField> = emptySet(),
 )
 
 data class WorkoutDraft(
@@ -50,6 +55,8 @@ data class ExerciseDraft(
     val sets: Int,
     val reps: Int,
     val targetWeightKg: Double,
+    /** The app had no recent history and filled in a very light starting weight. */
+    val isDefaultWeight: Boolean = false,
 )
 
 data class PlanningTokenUsage(

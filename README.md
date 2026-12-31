@@ -12,7 +12,8 @@ and edit the draft, and persists it only after a valid acceptance.
 ## Product flow
 
 - Create a plan for the upcoming Monday-Sunday week.
-- Choose a goal, workout days, experience, equipment, and movement limits.
+- Choose a goal, workout days, experience and equipment, and set your own rules: what to avoid,
+  what to go light on, and which suggestions to follow.
 - Generate with AI or use the deterministic rule-based planner.
 - Review a rule draft with day moves/swaps, exercise edits/additions, removal/Undo and
   drag ordering; AI-assisted drafts use catalog-backed edits and final validation.
@@ -43,7 +44,9 @@ product and live-provider validation.
 
 Every provider receives a bounded request and must return catalog IDs rather than
 free-form exercise names. `PlanValidator` checks dates, selected days, equipment,
-movement limits, volume, progression, and catalog membership. The on-device path allows one repair attempt before deterministic fallback; remote
+avoided movements, and catalog membership. The user's own rules are visible and editable
+before generation: Avoid is never scheduled, Go light lowers sets and weight, and
+suggestions on volume, rest and progression never block a plan. The on-device path allows one repair attempt before deterministic fallback; remote
 experiments make only one paid attempt with no automatic repair. Final acceptance
 revalidates against the current clock, and invalid drafts are never persisted.
 

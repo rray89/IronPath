@@ -16,14 +16,13 @@ import com.example.ironpath.domain.planner.ExerciseDraft
 import com.example.ironpath.domain.planner.ExerciseEligibilityPolicy
 import com.example.ironpath.domain.planner.PlanDraft
 import com.example.ironpath.domain.planner.PlanEntityMapper
-import com.example.ironpath.domain.planner.PlanGenerator
 import com.example.ironpath.domain.planner.PlanValidationContext
 import com.example.ironpath.domain.planner.PlanValidationResult
 import com.example.ironpath.domain.planner.PlanValidator
 import com.example.ironpath.domain.planner.PlanViolationCode
 import com.example.ironpath.domain.planner.PlanningEngineType
 import com.example.ironpath.domain.planner.PlanningProviderMetadata
-import com.example.ironpath.domain.planner.RuleBasedPlanFactory
+import com.example.ironpath.domain.planner.RulePlanChecker
 import com.example.ironpath.domain.planner.TrainingExperience
 import com.example.ironpath.domain.planner.ValidatedPlanDraft
 import com.example.ironpath.domain.planner.ValidatedPlanDraftMapper
@@ -32,6 +31,7 @@ import com.example.ironpath.testutil.MutableTimeProvider
 import com.example.ironpath.testutil.RoomTestDatabaseRule
 import com.example.ironpath.testutil.SequenceIdProvider
 import com.example.ironpath.testutil.TestData
+import com.example.ironpath.testutil.rulePlanGenerator
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -62,7 +62,7 @@ class AiPlanAcceptanceRoomTest {
             ZoneId.of("America/Vancouver"),
         )
     private val eligibility = ExerciseEligibilityPolicy(catalog)
-    private val validator = PlanValidator(catalog, clock, eligibility)
+    private val validator = PlanValidator(catalog, clock)
     private val previousPlan = TestData.plan()
     private val previousWorkout = TestData.workout()
     private val previousExercise = TestData.plannedExercise()
@@ -224,7 +224,7 @@ class AiPlanAcceptanceRoomTest {
             withContext(Dispatchers.Main.immediate) {
                 PlanViewModel(
                     planRepository = PlanRepository(database.planDao(), database, tracker),
-                    planGenerator = PlanGenerator(clock, RuleBasedPlanFactory(catalog), mapper),
+                    planGenerator = rulePlanGenerator(clock, catalog, validator, mapper),
                     sessionRepository =
                         SessionRepository(
                             database.sessionDao(),
@@ -240,6 +240,7 @@ class AiPlanAcceptanceRoomTest {
                         com.example.ironpath.domain.planner.RulePlanReviewEditor(
                             SequenceIdProvider("rule-review")
                         ),
+                    rulePlanChecker = RulePlanChecker(catalog),
                     recordRepository =
                         com.example.ironpath.data.repository.RecordRepository(
                             database.recordDao(),
