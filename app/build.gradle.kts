@@ -238,6 +238,10 @@ android {
     }
     buildFeatures { compose = true }
     sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
+    // Made-up training data. Only the private preview build and the tests may contain it.
+    listOf("authpreview", "testDebug", "androidTest").forEach { name ->
+        sourceSets.getByName(name).kotlin.directories.add("$projectDir/src/syntheticHistory/java")
+    }
 }
 
 androidComponents {

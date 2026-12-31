@@ -10,6 +10,7 @@ import com.example.ironpath.data.local.entity.WorkoutLog
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -77,6 +78,61 @@ class BackupSnapshotCodecTest {
         assertEquals(bounded.chunks.indices.toList(), bounded.chunks.map { it.index })
         assertThrows(BackupSnapshotTooLargeException::class.java) {
             BackupSnapshotCodec(maxChunkBytes = 1_400, maxChunks = 1).encode(bundle)
+        }
+    }
+
+    @Test
+    fun encode_fillsEachChunkToTheLastByteTheLimitAllows() {
+        // Accented and Chinese names take more bytes than characters.
+        val bundle =
+            representativeBundle()
+                .copy(
+                    localChangeRevision = 12_345,
+                    personalRecords =
+                        (1..9).map { index ->
+                            val name = "Développé 卧推 \"$index\""
+                            record(
+                                id = "record-$index",
+                                exerciseName = name,
+                                normalizedExerciseName = name.lowercase(),
+                            )
+                        },
+                )
+        val entities =
+            BackupSnapshotCodec().encode(bundle).chunks.single().let {
+                Json.parseToJsonElement(it.payload).jsonObject.getValue("entities").jsonArray
+            }
+        fun payload(index: Int, rows: List<JsonElement>) =
+            """{"formatVersion":1,"localChangeRevision":12345,"chunkIndex":$index,""" +
+                """"entities":${JsonArray(rows)}}"""
+        fun bytes(value: String) = value.toByteArray(Charsets.UTF_8).size
+
+        // Every limit near a boundary: one byte decides whether the next row still fits.
+        for (limit in 700..1_500) {
+            val expected = mutableListOf<List<JsonElement>>(emptyList())
+            entities.forEach { row ->
+                val candidate = expected.last() + row
+                if (bytes(payload(expected.lastIndex, candidate)) <= limit) {
+                    expected[expected.lastIndex] = candidate
+                } else {
+                    expected += listOf(row)
+                }
+            }
+            val codec = BackupSnapshotCodec(maxChunkBytes = limit)
+            if (expected.size > BackupSnapshotCodec.MAX_CHUNKS) {
+                assertThrows(BackupSnapshotTooLargeException::class.java) { codec.encode(bundle) }
+            } else {
+                val encoded = codec.encode(bundle)
+                assertEquals(expected.mapIndexed(::payload), encoded.chunks.map { it.payload })
+                assertEquals(digest(JsonArray(entities).toString()), encoded.contentDigest)
+            }
+        }
+    }
+
+    @Test
+    fun encode_rejectsARowThatCannotFitAnyChunk() {
+        assertThrows(BackupSnapshotTooLargeException::class.java) {
+            BackupSnapshotCodec(maxChunkBytes = 120).encode(representativeBundle())
         }
     }
 

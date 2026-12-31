@@ -369,7 +369,8 @@ upload needs its own confirmation and that no background work exists, for this c
   only in the authpreview build; debug and release stay inert.
 
 Design and verification are in
-[feat11.4.7-automatic-backup.md](feat11.4.7-automatic-backup.md).
+[feat11.4.7-automatic-backup.md](feat11.4.7-automatic-backup.md). Limits and timing for a
+long history are in [feat11.4.8-large-history-restore.md](feat11.4.8-large-history-restore.md).
 
 ### Free-tier enforcement
 

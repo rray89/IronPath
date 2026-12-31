@@ -12,7 +12,6 @@ import com.example.ironpath.data.local.entity.WorkoutLog
 import com.example.ironpath.data.local.entity.WorkoutStatus
 import java.security.MessageDigest
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -39,27 +38,29 @@ class BackupSnapshotCodec(
 
     fun encode(bundle: BackupBundle): EncodedBackupSnapshot {
         val validated = BackupBundleValidator.validate(bundle, preserveDanglingProvenance).bundle
-        val envelopes = validated.toEnvelopes()
         val chunks = mutableListOf<BackupChunk>()
-        var pending = mutableListOf<JsonObject>()
-        envelopes.forEach { envelope ->
-            val candidate = pending + envelope
-            if (
-                chunkPayload(chunks.size, validated.localChangeRevision, candidate).byteSize() <=
-                    maxChunkBytes
-            ) {
-                pending = candidate.toMutableList()
+        val content = ContentDigest()
+        var pending = mutableListOf<String>()
+        // Keep a running size, and only one row as a JSON tree at a time. Rebuilding the payload
+        // for every row takes minutes for a full backup, and a tree of every row can use up the
+        // memory of a small device.
+        var pendingBytes = emptyChunkBytes(chunks.size, validated.localChangeRevision)
+        validated.toEnvelopes().forEach { envelope ->
+            val row = envelope.toString()
+            val rowBytes = row.byteSize()
+            val separatorBytes = if (pending.isEmpty()) 0 else 1
+            content.add(row)
+            if (pendingBytes + separatorBytes + rowBytes <= maxChunkBytes) {
+                pending += row
+                pendingBytes += separatorBytes + rowBytes
             } else {
                 if (pending.isEmpty()) throw BackupSnapshotTooLargeException()
                 chunks += createChunk(chunks.size, validated.localChangeRevision, pending)
                 if (chunks.size >= maxChunks) throw BackupSnapshotTooLargeException()
-                pending = mutableListOf(envelope)
-                if (
-                    chunkPayload(chunks.size, validated.localChangeRevision, pending).byteSize() >
-                        maxChunkBytes
-                ) {
-                    throw BackupSnapshotTooLargeException()
-                }
+                pending = mutableListOf(row)
+                pendingBytes =
+                    emptyChunkBytes(chunks.size, validated.localChangeRevision) + rowBytes
+                if (pendingBytes > maxChunkBytes) throw BackupSnapshotTooLargeException()
             }
         }
         chunks += createChunk(chunks.size, validated.localChangeRevision, pending)
@@ -81,7 +82,7 @@ class BackupSnapshotCodec(
             chunks = chunks,
             entityCounts = counts,
             encodedByteCount = chunks.sumOf { it.encodedByteCount },
-            contentDigest = digest(JsonArray(envelopes).toString()),
+            contentDigest = content.finish(),
         )
     }
 
@@ -98,7 +99,9 @@ class BackupSnapshotCodec(
             require(snapshot.encodedByteCount == snapshot.chunks.sumOf { it.encodedByteCount }) {
                 "Snapshot byte count does not match"
             }
-            val envelopes = mutableListOf<JsonObject>()
+            // Convert one chunk at a time, so that only its rows exist as a JSON tree.
+            val content = ContentDigest()
+            val rows = BundleBuilder()
             snapshot.chunks.forEach { chunk ->
                 require(chunk.payload.byteSize() == chunk.encodedByteCount) {
                     "Chunk byte count does not match"
@@ -111,13 +114,15 @@ class BackupSnapshotCodec(
                     "Chunk revision does not match"
                 }
                 require(root.int("chunkIndex") == chunk.index) { "Chunk index does not match" }
-                envelopes += root.getValue("entities").jsonArray.map { it.jsonObject }
+                root.getValue("entities").jsonArray.forEach { entity ->
+                    val envelope = entity.jsonObject
+                    content.add(envelope.toString())
+                    rows.add(envelope)
+                }
             }
-            require(snapshot.contentDigest == digest(JsonArray(envelopes).toString())) {
-                "Snapshot digest does not match"
-            }
+            require(snapshot.contentDigest == content.finish()) { "Snapshot digest does not match" }
 
-            val decoded = envelopes.toBundle(snapshot.localChangeRevision)
+            val decoded = rows.build(snapshot.localChangeRevision)
             require(decoded.entityCounts() == snapshot.entityCounts) {
                 "Snapshot entity counts do not match"
             }
@@ -152,9 +157,9 @@ class BackupSnapshotCodec(
     private fun createChunk(
         index: Int,
         localChangeRevision: Long,
-        envelopes: List<JsonObject>,
+        rows: List<String>,
     ): BackupChunk {
-        val payload = chunkPayload(index, localChangeRevision, envelopes)
+        val payload = chunkPayload(index, localChangeRevision, rows)
         return BackupChunk(
             index = index,
             payload = payload,
@@ -163,24 +168,30 @@ class BackupSnapshotCodec(
         )
     }
 
+    private fun emptyChunkBytes(index: Int, localChangeRevision: Long): Int =
+        chunkPayload(index, localChangeRevision, emptyList()).byteSize()
+
     private fun chunkPayload(
         index: Int,
         localChangeRevision: Long,
-        envelopes: List<JsonObject>,
+        rows: List<String>,
     ): String =
-        buildJsonObject {
-                put("formatVersion", FORMAT_VERSION)
-                put("localChangeRevision", localChangeRevision)
-                put("chunkIndex", index)
-                put("entities", JsonArray(envelopes))
+        // Reserve the final size: growing a text this long needs several times its memory.
+        StringBuilder(CHUNK_WRAPPER_CHARS + rows.sumOf { it.length + 1 })
+            .apply {
+                append("""{"formatVersion":$FORMAT_VERSION,""")
+                append(""""localChangeRevision":$localChangeRevision,"chunkIndex":$index,""")
+                append(""""entities":[""")
+                rows.joinTo(this, ",")
+                append("]}")
             }
             .toString()
 
-    private fun BackupBundle.toEnvelopes(): List<JsonObject> = buildList {
+    private fun BackupBundle.toEnvelopes(): Sequence<JsonObject> = sequence {
         weeklyPlans
             .sortedBy { it.id }
             .forEach { entity ->
-                add(
+                yield(
                     envelope(WEEKLY_PLAN, entity.id) {
                         put("status", entity.status.name)
                         put("startDate", entity.startDate)
@@ -192,7 +203,7 @@ class BackupSnapshotCodec(
         plannedWorkouts
             .sortedBy { it.id }
             .forEach { entity ->
-                add(
+                yield(
                     envelope(PLANNED_WORKOUT, entity.id, entity.weeklyPlanId) {
                         put("weeklyPlanId", entity.weeklyPlanId)
                         put("dayOfWeek", entity.dayOfWeek)
@@ -205,7 +216,7 @@ class BackupSnapshotCodec(
         plannedExercises
             .sortedBy { it.id }
             .forEach { entity ->
-                add(
+                yield(
                     envelope(PLANNED_EXERCISE, entity.id, entity.plannedWorkoutId) {
                         put("plannedWorkoutId", entity.plannedWorkoutId)
                         put("name", entity.name)
@@ -219,7 +230,7 @@ class BackupSnapshotCodec(
         workoutLogs
             .sortedBy { it.id }
             .forEach { entity ->
-                add(
+                yield(
                     envelope(WORKOUT_LOG, entity.id) {
                         put("title", entity.title)
                         putNullable("sourcePlannedWorkoutId", entity.sourcePlannedWorkoutId)
@@ -233,7 +244,7 @@ class BackupSnapshotCodec(
         loggedExercises
             .sortedBy { it.id }
             .forEach { entity ->
-                add(
+                yield(
                     envelope(LOGGED_EXERCISE, entity.id, entity.workoutLogId) {
                         put("workoutLogId", entity.workoutLogId)
                         put("name", entity.name)
@@ -247,7 +258,7 @@ class BackupSnapshotCodec(
         loggedSets
             .sortedBy { it.id }
             .forEach { entity ->
-                add(
+                yield(
                     envelope(LOGGED_SET, entity.id, entity.loggedExerciseId) {
                         put("loggedExerciseId", entity.loggedExerciseId)
                         put("setNumber", entity.setNumber)
@@ -261,7 +272,7 @@ class BackupSnapshotCodec(
         personalRecords
             .sortedBy { it.id }
             .forEach { entity ->
-                add(
+                yield(
                     envelope(PERSONAL_RECORD, entity.id) {
                         put("exerciseName", entity.exerciseName)
                         put("normalizedExerciseName", entity.normalizedExerciseName)
@@ -289,15 +300,16 @@ class BackupSnapshotCodec(
         put("payload", buildJsonObject(payload))
     }
 
-    private fun List<JsonObject>.toBundle(localChangeRevision: Long): BackupBundle {
-        val weeklyPlans = mutableListOf<WeeklyPlan>()
-        val plannedWorkouts = mutableListOf<PlannedWorkout>()
-        val plannedExercises = mutableListOf<PlannedExercise>()
-        val workoutLogs = mutableListOf<WorkoutLog>()
-        val loggedExercises = mutableListOf<LoggedExercise>()
-        val loggedSets = mutableListOf<LoggedSet>()
-        val personalRecords = mutableListOf<PersonalRecord>()
-        forEach { envelope ->
+    private inner class BundleBuilder {
+        private val weeklyPlans = mutableListOf<WeeklyPlan>()
+        private val plannedWorkouts = mutableListOf<PlannedWorkout>()
+        private val plannedExercises = mutableListOf<PlannedExercise>()
+        private val workoutLogs = mutableListOf<WorkoutLog>()
+        private val loggedExercises = mutableListOf<LoggedExercise>()
+        private val loggedSets = mutableListOf<LoggedSet>()
+        private val personalRecords = mutableListOf<PersonalRecord>()
+
+        fun add(envelope: JsonObject) {
             require(envelope.int("entityVersion") == ENTITY_VERSION) {
                 "Unsupported entity version"
             }
@@ -398,16 +410,18 @@ class BackupSnapshotCodec(
                 else -> error("Unknown entity type")
             }
         }
-        return BackupBundle(
-            localChangeRevision,
-            weeklyPlans.sortedBy { it.id },
-            plannedWorkouts.sortedBy { it.id },
-            plannedExercises.sortedBy { it.id },
-            workoutLogs.sortedBy { it.id },
-            loggedExercises.sortedBy { it.id },
-            loggedSets.sortedBy { it.id },
-            personalRecords.sortedBy { it.id },
-        )
+
+        fun build(localChangeRevision: Long) =
+            BackupBundle(
+                localChangeRevision,
+                weeklyPlans.sortedBy { it.id },
+                plannedWorkouts.sortedBy { it.id },
+                plannedExercises.sortedBy { it.id },
+                workoutLogs.sortedBy { it.id },
+                loggedExercises.sortedBy { it.id },
+                loggedSets.sortedBy { it.id },
+                personalRecords.sortedBy { it.id },
+            )
     }
 
     private fun BackupBundle.entityCounts(): Map<String, Int> =
@@ -486,16 +500,34 @@ class BackupSnapshotCodec(
     private fun String.byteSize(): Int = toByteArray(Charsets.UTF_8).size
 
     private fun digest(value: String): String =
-        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString(
-            ""
-        ) { byte ->
-            "%02x".format(byte)
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).toHex()
+
+    /** The digest of all rows as one JSON array, without building that array in memory. */
+    private inner class ContentDigest {
+        private val sha256 = MessageDigest.getInstance("SHA-256")
+        private var empty = true
+
+        fun add(row: String) {
+            update(if (empty) "[" else ",")
+            update(row)
+            empty = false
         }
+
+        fun finish(): String {
+            update(if (empty) "[]" else "]")
+            return sha256.digest().toHex()
+        }
+
+        private fun update(value: String) = sha256.update(value.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { byte -> "%02x".format(byte) }
 
     companion object {
         const val FORMAT_VERSION = 1
         const val MAX_CHUNK_BYTES = 750 * 1024
         const val MAX_CHUNKS = 6
+        private const val CHUNK_WRAPPER_CHARS = 128
         private const val ENTITY_VERSION = 1
         private const val WEEKLY_PLAN = "WeeklyPlan"
         private const val PLANNED_WORKOUT = "PlannedWorkout"

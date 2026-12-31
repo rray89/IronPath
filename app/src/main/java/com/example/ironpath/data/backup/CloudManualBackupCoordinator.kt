@@ -22,6 +22,7 @@ internal constructor(
     private val ids: IdProvider,
     private val gate: AccountSessionOperationGate,
     private val dispatcher: CoroutineDispatcher,
+    private val recorder: BackupPhaseRecorder = BackupPhaseRecorder.None,
 ) : BackupCoordinator, AutomaticBackup {
     @Inject
     constructor(
@@ -31,7 +32,8 @@ internal constructor(
         installation: InstallationGuard,
         ids: IdProvider,
         gate: AccountSessionOperationGate,
-    ) : this(local, remote, sessions, installation, ids, gate, Dispatchers.Default)
+        recorder: BackupPhaseRecorder = BackupPhaseRecorder.None,
+    ) : this(local, remote, sessions, installation, ids, gate, Dispatchers.Default, recorder)
 
     override val status = MutableStateFlow<BackupStatus>(BackupStatus.LocalOnly)
     override val latestSummary = MutableStateFlow<RemoteBackupSummary?>(null)
@@ -83,10 +85,12 @@ internal constructor(
             if (account == null) {
                 clear()
             } else {
-                val captured = capture(account)
-                undoAvailable.value =
-                    local.captureUndo(account, captured.metadata.installationId) != null
-                if (!manualWriteNeedsInspection) update(captured, currentObservation(captured))
+                recorder.measure(BackupPhase.RefreshStatus) {
+                    val captured = capture(account)
+                    undoAvailable.value =
+                        local.captureUndo(account, captured.metadata.installationId) != null
+                    if (!manualWriteNeedsInspection) update(captured, currentObservation(captured))
+                }
             }
         }
     }
@@ -106,6 +110,9 @@ internal constructor(
         }
 
     override suspend fun previewBackup(): BackupPreviewResult =
+        recorder.measure(BackupPhase.PrepareBackup) { reviewBackup() }
+
+    private suspend fun reviewBackup(): BackupPreviewResult =
         locked(BackupPreviewResult.Unavailable, { BackupPreviewResult.Failed(it) }) {
             clearPreviews()
             status.value = BackupStatus.Preparing
@@ -147,6 +154,14 @@ internal constructor(
         }
 
     override suspend fun confirmBackup(
+        previewId: String,
+        destructiveConfirmed: Boolean
+    ): BackupActionResult =
+        recorder.measure(BackupPhase.PublishBackup) {
+            publishReviewed(previewId, destructiveConfirmed)
+        }
+
+    private suspend fun publishReviewed(
         previewId: String,
         destructiveConfirmed: Boolean
     ): BackupActionResult =
@@ -470,19 +485,21 @@ internal constructor(
                         return@locked RestorePreviewResult.Unavailable
                     }
                 }
-            complete.validatedBundle()
             val artifact =
-                codec.decodeForRestore(
-                    complete.snapshot,
-                    RestoreLineage(
-                        account.opaqueValue,
-                        complete.summary.backupId,
-                        complete.generation,
-                        complete.snapshot.contentDigest,
-                        complete.summary.sourceInstallationId,
-                        complete.summary.completedAtEpochMillis,
+                recorder.measure(BackupPhase.Verify) {
+                    complete.validatedBundle()
+                    codec.decodeForRestore(
+                        complete.snapshot,
+                        RestoreLineage(
+                            account.opaqueValue,
+                            complete.summary.backupId,
+                            complete.generation,
+                            complete.snapshot.contentDigest,
+                            complete.summary.sourceInstallationId,
+                            complete.summary.completedAtEpochMillis,
+                        )
                     )
-                )
+                }
             val preview =
                 RestorePreview(
                     ids.newId(),
@@ -526,19 +543,22 @@ internal constructor(
             // read; Room repeats this comparison inside its atomic graph + undo transaction.
             revalidateLocal(request.account, current)
             currentCoroutineContext().ensureActive()
-            if (
-                !local.restore(
-                    current,
-                    request.account,
-                    request.artifact,
-                    request.captured.activeSessionId.takeIf { activeWorkoutDiscardConfirmed }
-                )
-            )
-                fail(BackupFailureReason.StalePreview)
-            val restored = local.capture()
-            undoAvailable.value =
-                local.captureUndo(request.account, restored.metadata.installationId) != null
-            update(restored, inspected)
+            val committed =
+                recorder.measure(BackupPhase.WriteLocal) {
+                    local.restore(
+                        current,
+                        request.account,
+                        request.artifact,
+                        request.captured.activeSessionId.takeIf { activeWorkoutDiscardConfirmed }
+                    )
+                }
+            if (!committed) fail(BackupFailureReason.StalePreview)
+            recorder.measure(BackupPhase.FinishRestore) {
+                val restored = local.capture()
+                undoAvailable.value =
+                    local.captureUndo(request.account, restored.metadata.installationId) != null
+                update(restored, inspected)
+            }
             BackupActionResult.Completed
         }
 

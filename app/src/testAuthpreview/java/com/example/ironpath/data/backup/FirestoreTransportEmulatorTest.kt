@@ -3,6 +3,7 @@ package com.example.ironpath.data.backup
 import com.example.ironpath.data.account.AccountSessionOperationGate
 import com.example.ironpath.data.local.entity.AccountBackupMetadata
 import com.example.ironpath.data.local.entity.PersonalRecord
+import com.example.ironpath.dev.SyntheticTrainingHistory
 import com.example.ironpath.domain.account.*
 import com.example.ironpath.domain.backup.*
 import com.example.ironpath.domain.identity.IdProvider
@@ -765,6 +766,34 @@ class FirestoreTransportEmulatorTest {
         assertEquals(found, fresh.inspect(account))
     }
 
+    @Test
+    fun theLargestSyntheticHistoryUploadsAndDownloadsUnchanged() = runBlocking {
+        val owner = "large-${UUID.randomUUID()}"
+        val account = AccountId(owner)
+        val phases = Collections.synchronizedList(mutableListOf<Pair<BackupPhase, Long>>())
+        val recorder = BackupPhaseRecorder { phase, nanos -> phases += phase to nanos }
+        val remote = store(owner, client(owner, recorder = recorder), recorder)
+        val snapshot =
+            BackupSnapshotCodec()
+                .encode(SyntheticTrainingHistory.bundle(SyntheticTrainingHistory.MAX_WORKOUTS))
+        assertEquals(BackupSnapshotCodec.MAX_CHUNKS, snapshot.chunks.size)
+        assertTrue(
+            remote.publish(account, 0, "large-installation", snapshot)
+                is RemoteBackupPublish.Completed
+        )
+        phases.clear()
+
+        val downloaded = remote.latest(account) as RemoteBackupRead.Complete
+
+        assertEquals(snapshot, downloaded.backup.snapshot)
+        // The pointer, the manifest and one request for each chunk.
+        assertEquals(2 + snapshot.chunks.size, phases.count { it.first == BackupPhase.Network })
+        assertEquals(1, phases.count { it.first == BackupPhase.Verify })
+        phases.groupBy({ it.first }, { it.second }).forEach { (phase, nanos) ->
+            println("BackupTiming $phase ${nanos.sum() / 1_000_000} ms")
+        }
+    }
+
     private fun snapshot(weight: Double = 50.0) =
         BackupSnapshotCodec()
             .encode(
@@ -789,12 +818,17 @@ class FirestoreTransportEmulatorTest {
                 )
             )
 
-    private fun client(uid: String?, endpoint: String = "http://127.0.0.1:8080/v1") =
+    private fun client(
+        uid: String?,
+        endpoint: String = "http://127.0.0.1:8080/v1",
+        recorder: BackupPhaseRecorder = BackupPhaseRecorder.None,
+    ) =
         FirestoreBackupRestClient(
             "demo-ironpath",
             { uid?.let(::emulatorToken).orEmpty() },
             { true },
-            endpoint
+            endpoint,
+            recorder,
         )
 
     private fun emptyMetadata() = buildJsonObject {
@@ -967,7 +1001,11 @@ class FirestoreTransportEmulatorTest {
         override fun close() = server.stop(0)
     }
 
-    private fun store(uid: String?, client: FirestoreBackupClient = client(uid)) =
+    private fun store(
+        uid: String?,
+        client: FirestoreBackupClient = client(uid),
+        recorder: BackupPhaseRecorder = BackupPhaseRecorder.None,
+    ) =
         FirestoreManualBackupStore(
             FirestoreBackupClientFactory { client },
             IdProvider { UUID.randomUUID().toString() },
@@ -976,7 +1014,8 @@ class FirestoreTransportEmulatorTest {
 
                 override fun now() = Instant.now()
             },
-            "transport-test"
+            "transport-test",
+            recorder,
         )
 
     private fun emulatorToken(uid: String): String {

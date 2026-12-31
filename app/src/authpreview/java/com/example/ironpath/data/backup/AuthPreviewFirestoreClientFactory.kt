@@ -21,6 +21,7 @@ class AuthPreviewFirestoreClientFactory
 constructor(
     private val runtime: AuthPreviewFirebaseRuntime,
     private val gate: AccountSessionOperationGate,
+    private val recorder: BackupPhaseRecorder,
 ) : FirestoreBackupClientFactory {
     override suspend fun forAccount(account: AccountId): FirestoreBackupClient {
         val auth = runtime.auth ?: throw CloudBackupFailure(BackupFailureReason.ServiceUnavailable)
@@ -46,6 +47,7 @@ constructor(
                 token
             },
             authorized = ::authorized,
+            recorder = recorder,
         )
     }
 }
