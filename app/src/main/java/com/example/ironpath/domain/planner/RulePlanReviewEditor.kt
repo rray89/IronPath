@@ -16,7 +16,7 @@ data class RuleExerciseValidation(
     val weightError: String? = null,
 )
 
-/** The V2 free-text prescription rules belong only to legacy rule review. */
+/** The V2 free-text prescription rules belong only to the rule-based review. */
 data class RuleExerciseForm(
     val name: String,
     val sets: String,
@@ -103,7 +103,16 @@ class RulePlanReviewEditor @Inject constructor(private val idProvider: IdProvide
             )
         if (updated == current) return plan
         return plan.copy(
-            exercises = plan.exercises.map { if (it.id == exerciseId) updated else it }
+            exercises = plan.exercises.map { if (it.id == exerciseId) updated else it },
+            reviewInfo =
+                plan.reviewInfo?.let { info ->
+                    // The weight is the user's own once they change it or the exercise.
+                    if (updated.name == current.name && updated.weightKg == current.weightKg) info
+                    else
+                        info.copy(
+                            defaultWeightExerciseIds = info.defaultWeightExerciseIds - exerciseId
+                        )
+                },
         )
     }
 

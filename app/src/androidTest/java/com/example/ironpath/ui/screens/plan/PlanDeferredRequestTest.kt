@@ -13,7 +13,6 @@ import com.example.ironpath.domain.planner.*
 import com.example.ironpath.testutil.*
 import com.example.ironpath.ui.theme.IronPathTheme
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +50,7 @@ class PlanDeferredRequestTest {
         val ids = SequenceIdProvider("deferred")
         val catalog = DefaultExerciseCatalog()
         val eligibility = ExerciseEligibilityPolicy(catalog)
-        val validator = PlanValidator(catalog, clock, eligibility)
+        val validator = PlanValidator(catalog, clock)
         val experiment =
             object : RemotePlanningExperiment {
                 override val state = MutableStateFlow(RemotePlanningExperimentState())
@@ -67,7 +66,7 @@ class PlanDeferredRequestTest {
                 val plan =
                     PlanViewModel(
                         planRepository = PlanRepository(db.planDao(), db, tracker),
-                        planGenerator = PlanGenerator(clock, RuleBasedPlanFactory(catalog), mapper),
+                        planGenerator = rulePlanGenerator(clock, catalog, validator, mapper),
                         sessionRepository =
                             SessionRepository(
                                 db.sessionDao(),
@@ -84,6 +83,7 @@ class PlanDeferredRequestTest {
                         validatedPlanDraftMapper = ValidatedPlanDraftMapper(mapper),
                         savedStateHandle = handle,
                         rulePlanReviewEditor = RulePlanReviewEditor(ids),
+                        rulePlanChecker = RulePlanChecker(catalog),
                         recordRepository = RecordRepository(db.recordDao(), db, tracker),
                         exerciseCatalog = catalog,
                         remotePlanningExperiment = experiment,
@@ -96,14 +96,13 @@ class PlanDeferredRequestTest {
                             validator,
                             emptySet()
                         ),
-                        object : PlanningHistoryProvider {
-                            override suspend fun loadRecent(today: LocalDate) =
-                                RecentTrainingSummary.EMPTY
-                        },
+                        EmptyPlanningHistory,
                         clock,
-                        experiment
+                        experiment,
+                        FakePlanningRulesRepository(),
+                        catalog,
                     )
-                plan.generatePlan(PlanningGoal.STRENGTH, setOf(1))
+                plan.generatePlan(PlanningIntake(PlanningGoal.STRENGTH, setOf(1)))
                 plan to intake
             }
         }

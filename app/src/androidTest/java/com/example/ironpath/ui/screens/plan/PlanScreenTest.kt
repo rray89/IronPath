@@ -254,7 +254,6 @@ class PlanScreenTest {
                                 )
                             onEquipmentToggled(it)
                         },
-                        onCautionTagToggled = {},
                         onInjuryNotesChanged = {
                             intakeState = intakeState.copy(injuryNotes = it)
                             onInjuryNotesChanged(it)
@@ -383,7 +382,7 @@ class PlanScreenTest {
         composeRule.onNodeWithTag(TestTags.PLAN_REMOTE_AI_LAB).performScrollTo().assertIsDisplayed()
         composeRule
             .onNodeWithText(
-                "Only goal, days, experience, equipment, movement limits and eligible exercises are sent to the selected provider. Notes and training history stay on device."
+                "Only goal, days, experience, equipment, Your Rules and eligible exercises are sent to the selected provider. Notes and training history stay on device."
             )
             .performScrollTo()
             .assertIsDisplayed()
@@ -790,7 +789,7 @@ class PlanScreenTest {
         val list = composeRule.onNodeWithTag(TestTags.PLAN_AI_EDITOR_LIST)
 
         listOf(
-                Triple(TestTags.PLAN_AI_EDITOR_SETS, listOf("7", "0", ""), "Enter 1–6 sets."),
+                Triple(TestTags.PLAN_AI_EDITOR_SETS, listOf("21", "0", ""), "Enter 1–20 sets."),
                 Triple(TestTags.PLAN_AI_EDITOR_REPS, listOf("31", "0", ""), "Enter 1–30 reps."),
                 Triple(
                     TestTags.PLAN_AI_EDITOR_WEIGHT,
@@ -868,7 +867,7 @@ class PlanScreenTest {
         setPlanContent(PlanUiState.AiReview(aiReviewState(valid = false)))
 
         composeRule
-            .onNodeWithText("Sets must be between 1 and 6.", substring = true)
+            .onNodeWithText("Sets must be between 1 and 20.", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithTag(TestTags.PLAN_AI_ACCEPT).assertIsNotEnabled()
@@ -1045,7 +1044,7 @@ class PlanScreenTest {
                                 add(
                                     PlanViolation(
                                         PlanViolationCode.INVALID_SET_COUNT,
-                                        "Sets must be between 1 and 6.",
+                                        "Sets must be between 1 and 20.",
                                         workoutDay = 1,
                                         exerciseCatalogId = ExerciseCatalogIds.PUSH_UPS,
                                     )

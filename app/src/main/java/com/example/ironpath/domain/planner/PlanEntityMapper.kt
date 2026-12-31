@@ -16,11 +16,8 @@ internal constructor(
     private val timeProvider: TimeProvider,
     private val exerciseCatalog: ExerciseCatalog,
 ) {
-    fun map(validatedPlan: ValidatedPlanDraft): GeneratedPlan = mapDraft(validatedPlan.draft)
-
-    fun mapLegacyRuleBasedDraft(draft: PlanDraft): GeneratedPlan = mapDraft(draft)
-
-    private fun mapDraft(draft: PlanDraft): GeneratedPlan {
+    fun map(validatedPlan: ValidatedPlanDraft): GeneratedPlan {
+        val draft = validatedPlan.draft
         val planId = idProvider.newId()
         val plan =
             WeeklyPlan(
@@ -31,6 +28,7 @@ internal constructor(
             )
         val workouts = mutableListOf<PlannedWorkout>()
         val exercises = mutableListOf<PlannedExercise>()
+        val defaultWeightIds = mutableSetOf<String>()
 
         draft.workouts.forEach { workoutDraft ->
             val workoutId = idProvider.newId()
@@ -44,9 +42,11 @@ internal constructor(
                 )
             )
             workoutDraft.exercises.forEachIndexed { exerciseIndex, exerciseDraft ->
+                val exerciseId = idProvider.newId()
+                if (exerciseDraft.isDefaultWeight) defaultWeightIds += exerciseId
                 exercises.add(
                     PlannedExercise(
-                        id = idProvider.newId(),
+                        id = exerciseId,
                         plannedWorkoutId = workoutId,
                         name = exerciseCatalog.require(exerciseDraft.catalogId).displayName,
                         sets = exerciseDraft.sets,
@@ -58,7 +58,17 @@ internal constructor(
             }
         }
 
-        return GeneratedPlan(plan, workouts, exercises)
+        return GeneratedPlan(
+            plan,
+            workouts,
+            exercises,
+            PlanReviewInfo(
+                context = validatedPlan.context,
+                adjustments = draft.adjustments,
+                unusedNotes = draft.unusedNotes,
+                defaultWeightExerciseIds = defaultWeightIds,
+            ),
+        )
     }
 }
 

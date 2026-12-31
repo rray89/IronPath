@@ -1,6 +1,7 @@
 package com.example.ironpath.domain.planner
 
 import com.example.ironpath.testutil.FakeTimeProvider
+import com.example.ironpath.testutil.avoiding
 import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -112,8 +113,10 @@ class RuleBasedPlanningEngineTest {
                 listOf(ExerciseCatalogIds.PUSH_UPS),
                 result.draft.workouts.single().exercises.map(ExerciseDraft::catalogId),
             )
-            assertTrue(result.draft.warnings.any { "Replaced Barbell Bench Press" in it })
-            assertTrue(result.draft.warnings.any { "Removed Overhead Press" in it })
+            assertTrue(
+                result.draft.adjustments.any { "Push-ups instead of Barbell Bench Press" in it }
+            )
+            assertTrue(result.draft.adjustments.any { "left out Overhead Press" in it })
             assertTrue(
                 validator
                     .validate(
@@ -235,7 +238,7 @@ class RuleBasedPlanningEngineTest {
                                             selectedDays = selectedDays,
                                             experience = experience,
                                             availableEquipment = equipment,
-                                            forbiddenCautionTags = cautions,
+                                            rules = avoiding(*cautions.toTypedArray()),
                                         ),
                                     )
 

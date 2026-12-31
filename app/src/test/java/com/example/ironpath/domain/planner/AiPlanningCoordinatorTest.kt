@@ -24,7 +24,7 @@ class AiPlanningCoordinatorTest {
                 PlanningFailure.Remote(
                     "DeepSeek · Flash",
                     RemoteFailureKind.VALIDATION,
-                    listOf("Sets must be between 1 and 6.")
+                    listOf("Sets must be between 1 and 20.")
                 )
             val remote =
                 StaticEngine(PlanningEngineType.DEBUG_REMOTE_AI, PlanningResult.Failure(failure))

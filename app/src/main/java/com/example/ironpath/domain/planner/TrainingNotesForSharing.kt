@@ -3,7 +3,7 @@ package com.example.ironpath.domain.planner
 import com.example.ironpath.domain.planner.OnDevicePlanPromptBuilder.Companion.MAX_INTAKE_TEXT_LENGTH
 import com.example.ironpath.domain.planner.OnDevicePlanPromptBuilder.Companion.MAX_PREFERENCE_TEXT_LENGTH
 
-internal enum class TrainingNoteField(
+enum class TrainingNoteField(
     val title: String,
     val promptLabel: String,
     val sendLimit: Int,
@@ -24,6 +24,9 @@ internal data class TrainingNoteForSharing(
 ) {
     override fun toString() = "TrainingNoteForSharing(field=$field, wasTruncated=$wasTruncated)"
 }
+
+internal fun PlanningIntake.writtenNotes(): Set<TrainingNoteField> =
+    trainingNotesForSharing().filter { it.text.isNotEmpty() }.map { it.field }.toSet()
 
 internal fun PlanningIntake.trainingNotesForSharing(): List<TrainingNoteForSharing> =
     listOf(

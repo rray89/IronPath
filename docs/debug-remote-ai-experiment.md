@@ -44,13 +44,14 @@ JSON or schema mismatches fail closed. Error bodies and provider exceptions neve
 become user-visible strings. There is no automatic paid repair/retry. Enabling the remote provider explicitly selects that route. A failure leaves the intake or existing draft in place and identifies the attempted route and failure stage. Retry sends one new request. Choosing the local rule-based planner makes no network request. With remote disabled, generation still uses the on-device, debug fake, and rule-based chain.
 
 The shared codec establishes JSON structure; app mapping and `PlanValidator` still
-check catalog IDs, selected dates, equipment, movement exclusions, exercise bounds,
-weekly volume, rest and progression. By default remote requests send goal, days,
-experience, equipment, structured movement exclusions and eligible catalog entries.
+check catalog IDs, selected dates, equipment, avoided movements and exercise bounds,
+and point out weekly volume, rest and progression over the user's suggestions. By
+default remote requests send goal, days, experience, equipment, Your Rules and
+eligible catalog entries.
 Only a one-request DeepSeek confirmation can add free-text Training Notes. All
 remote routes omit workout, record and load history.
-The validator retains the original local intake/history, so omitted history never
-weakens progression checks. Use synthetic intake for the final live smoke.
+The app retains the original local intake/history, so omitted history never weakens
+the local checks. The review names written notes that were not sent. Use synthetic intake for the final live smoke.
 
 Configuration is frozen per generation. Changing a key, disabling, or selecting
 another route invalidates old requests and unaccepted drafts. Switching routes clears
@@ -102,11 +103,11 @@ request flattens whitespace and escapes data delimiters before applying its limi
 of 500 for Injury Notes and 300 each for Preferences and Dislikes. Only shortened
 fields show a truncation notice. The Debug editor retains up to 4,000 per field
 locally so text over the send limit survives cancellation. Training history, Records
-and past loads stay local; structured Movement Limits and the existing validator
+and past loads stay local; Your Rules and the existing validator
 remain authoritative. Preferences and dislikes guide exercise selection.
 
 Why This Week shows catalog matches against the generated draft and names equipment
-or Movement Limits when a matching exercise is ineligible. The app checks named
+or Your Rules when a matching exercise is ineligible. The app checks named
 exercises and standalone movement terms such as “squats” at phrase boundaries.
 Unsupported variants and unmatched wording are reported as unverifiable from the
 draft. This evidence describes observable choices and cannot

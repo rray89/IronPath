@@ -14,6 +14,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.ironpath.MainActivity
 import com.example.ironpath.data.local.IronPathDatabase
+import com.example.ironpath.domain.planner.AreaRule
+import com.example.ironpath.domain.planner.DefaultExerciseCatalog
+import com.example.ironpath.domain.planner.ExerciseCautionTag
 import com.example.ironpath.domain.planner.PlanningGoal
 import com.example.ironpath.testutil.HiltTestDatabaseRule
 import com.example.ironpath.testutil.MutableTimeProvider
@@ -25,6 +28,7 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -123,6 +127,44 @@ class PlanPersistenceJourneyTest {
         assertEquals(1, tableCount("weekly_plans"))
         assertEquals(3, tableCount("planned_workouts"))
         assertEquals(9, tableCount("planned_exercises"))
+    }
+
+    @Test
+    fun avoidedAreaNeverReachesTheSavedPlan() {
+        waitForText("CONTINUE ON THIS DEVICE")
+        composeRule.onNodeWithTag(TestTags.ENTRY_GET_STARTED).performScrollTo().performClick()
+        waitForText("No workout plan yet")
+        clickNavigationDestination(Route.PLAN)
+        waitForText("Primary Goal")
+        composeRule.onNodeWithTag(TestTags.planGoal(PlanningGoal.STRENGTH.slug)).performClick()
+        composeRule.onNodeWithTag(TestTags.planDay(1)).performClick()
+        val avoidShoulder =
+            TestTags.planAreaRule(ExerciseCautionTag.SHOULDER.name, AreaRule.AVOID.name)
+        composeRule.onNodeWithTag(avoidShoulder).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(avoidShoulder).assertIsSelected()
+
+        composeRule.onNodeWithTag(TestTags.PLAN_GENERATE).performScrollTo().performClick()
+        waitForText("WEEKLY PLAN")
+        composeRule
+            .onNodeWithTag(TestTags.PLAN_DEFAULT_WEIGHT_NOTICE)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("ACCEPT PLAN").performScrollTo().performClick()
+        waitForText("1 WORKOUTS PLANNED  •  0 COMPLETED")
+
+        val names = runBlocking {
+            val plan = requireNotNull(database.planDao().getActivePlan())
+            val workout = database.planDao().getWorkoutsForPlan(plan.id).single()
+            database.planDao().getExercisesForWorkout(workout.id).map { it.name }
+        }
+        val shoulderExercises =
+            DefaultExerciseCatalog()
+                .entries
+                .filter { ExerciseCautionTag.SHOULDER in it.cautionTags }
+                .map { it.displayName }
+        assertTrue(names.isNotEmpty())
+        assertEquals(emptyList<String>(), names.filter { it in shoulderExercises })
     }
 
     private fun waitForText(text: String) {

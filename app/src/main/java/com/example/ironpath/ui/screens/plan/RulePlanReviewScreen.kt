@@ -32,6 +32,7 @@ import com.example.ironpath.data.local.entity.PlannedWorkout
 import com.example.ironpath.domain.planner.GeneratedPlan
 import com.example.ironpath.domain.planner.RuleExerciseForm
 import com.example.ironpath.domain.planner.RuleExerciseRemoval
+import com.example.ironpath.domain.planner.RulePlanCheck
 import com.example.ironpath.ui.components.GreenGradientButton
 import com.example.ironpath.ui.screens.home.dayOfWeekAbbrev
 import com.example.ironpath.ui.testing.TestTags
@@ -58,6 +59,7 @@ internal fun RulePlanReviewScreen(
     undo: RuleExerciseRemoval? = null,
     onUndo: () -> Unit = {},
     onUndoExpired: (RuleExerciseRemoval) -> Unit = {},
+    check: RulePlanCheck = RulePlanCheck(),
 ) {
     var dayRequest by remember(generated.plan.id) { mutableStateOf<String?>(null) }
     var editorRequest by remember(generated.plan.id) { mutableStateOf<RuleEditorRequest?>(null) }
@@ -92,6 +94,12 @@ internal fun RulePlanReviewScreen(
                 "${generated.plan.startDate} – ${generated.plan.endDate}",
                 style = MaterialTheme.typography.bodySmall
             )
+            val defaultWeightIds = generated.reviewInfo?.defaultWeightExerciseIds.orEmpty()
+            PlanReviewNotes(
+                adjustments = generated.reviewInfo?.adjustments.orEmpty(),
+                notices = check.notices,
+                hasDefaultWeights = generated.exercises.any { it.id in defaultWeightIds },
+            )
             Spacer(Modifier.height(24.dp))
             if (generated.workouts.isEmpty())
                 Text("No workouts left. Regenerate to make a new draft.")
@@ -104,6 +112,7 @@ internal fun RulePlanReviewScreen(
                             generated.exercises
                                 .filter { it.plannedWorkoutId == workout.id }
                                 .sortedBy { it.orderIndex },
+                            defaultWeightIds = defaultWeightIds,
                             enabled = !isSaving,
                             onDay = { dayRequest = workout.id },
                             onDelete = { onDeleteWorkout(workout.id) },
@@ -126,11 +135,19 @@ internal fun RulePlanReviewScreen(
             ) {
                 Text("REGENERATE")
             }
+            check.blockers.forEach { blocker ->
+                Text(
+                    blocker,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 12.dp).testTag(TestTags.PLAN_RULE_BLOCKER)
+                )
+            }
             Spacer(Modifier.height(12.dp))
             GreenGradientButton(
                 "Accept Plan",
                 onAccept,
-                enabled = generated.workouts.isNotEmpty() && !isSaving
+                enabled = generated.workouts.isNotEmpty() && check.blockers.isEmpty() && !isSaving
             )
             Spacer(Modifier.height(32.dp))
         }
@@ -221,6 +238,7 @@ internal fun RulePlanReviewScreen(
 private fun RuleWorkoutCard(
     workout: PlannedWorkout,
     exercises: List<PlannedExercise>,
+    defaultWeightIds: Set<String>,
     enabled: Boolean,
     onDay: () -> Unit,
     onDelete: () -> Unit,
@@ -288,6 +306,7 @@ private fun RuleWorkoutCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (exercise.id in defaultWeightIds) DefaultWeightTag()
                     }
                     Box(
                         Modifier.size(48.dp)

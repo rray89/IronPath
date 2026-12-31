@@ -2,6 +2,7 @@ package com.example.ironpath.testutil
 
 import com.example.ironpath.data.backup.BackupChangeTracker
 import com.example.ironpath.data.backup.InstallationGuard
+import com.example.ironpath.data.backup.LocalDataResetter
 import com.example.ironpath.data.backup.LocalProfileResetter
 import com.example.ironpath.data.backup.RoomBackupStore
 import com.example.ironpath.data.backup.RoomInstallationGuard
@@ -31,7 +32,7 @@ abstract class TestBackupBindingsModule {
 
     @Binds
     @Singleton
-    abstract fun bindLocalProfileResetter(implementation: RoomBackupStore): LocalProfileResetter
+    abstract fun bindLocalProfileResetter(implementation: LocalDataResetter): LocalProfileResetter
 
     @Binds
     @Singleton

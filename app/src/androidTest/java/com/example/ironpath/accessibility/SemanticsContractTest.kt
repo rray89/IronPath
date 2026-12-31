@@ -44,6 +44,7 @@ import com.example.ironpath.data.local.entity.WeeklyPlan
 import com.example.ironpath.data.repository.LoggedExerciseDetail
 import com.example.ironpath.data.repository.WorkoutLogDetail
 import com.example.ironpath.domain.planner.AiPlanDraftReviewState
+import com.example.ironpath.domain.planner.AreaRule
 import com.example.ironpath.domain.planner.DefaultExerciseCatalog
 import com.example.ironpath.domain.planner.Equipment
 import com.example.ironpath.domain.planner.ExerciseCatalogIds
@@ -132,7 +133,6 @@ class SemanticsContractTest {
                 onDayToggled = {},
                 onExperienceSelected = {},
                 onEquipmentToggled = {},
-                onCautionTagToggled = {},
                 onInjuryNotesChanged = {},
                 onPreferencesChanged = {},
                 onDislikesChanged = {},
@@ -188,11 +188,12 @@ class SemanticsContractTest {
             .assertIsOn()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
         composeRule
-            .onNodeWithTag(TestTags.planCaution(ExerciseCautionTag.KNEE.name))
+            .onNodeWithTag(TestTags.planAreaRule(ExerciseCautionTag.KNEE.name, AreaRule.AVOID.name))
             .performScrollTo()
-            .assertIsToggleable()
-            .assertIsOff()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertIsSelectable()
+            .assertIsNotSelected()
+            .assertContentDescriptionEquals("Knee: Avoid")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
         composeRule
             .onNodeWithTag(TestTags.PLAN_INJURY_NOTES)
             .performScrollTo()

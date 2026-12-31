@@ -1,5 +1,6 @@
 package com.example.ironpath.domain.planner
 
+import com.example.ironpath.testutil.avoiding
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,7 +30,7 @@ class ExerciseEligibilityPolicyTest {
                 ExerciseIneligibilityReason.MISSING_EQUIPMENT,
                 ExerciseIneligibilityReason.AI_NOT_ALLOWED,
                 ExerciseIneligibilityReason.BEGINNER_NOT_SUITABLE,
-                ExerciseIneligibilityReason.FORBIDDEN_MOVEMENT,
+                ExerciseIneligibilityReason.AVOIDED_BY_USER,
             ),
             evaluation.reasons,
         )
@@ -125,6 +126,6 @@ class ExerciseEligibilityPolicyTest {
             selectedDays = setOf(1),
             experience = experience,
             availableEquipment = equipment,
-            forbiddenCautionTags = cautions,
+            rules = avoiding(*cautions.toTypedArray()),
         )
 }

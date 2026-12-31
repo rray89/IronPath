@@ -1,6 +1,8 @@
 package com.example.ironpath.domain.planner
 
 import com.example.ironpath.testutil.FakeTimeProvider
+import com.example.ironpath.testutil.avoiding
+import com.example.ironpath.testutil.goingLightOn
 import java.time.Duration
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -119,7 +121,6 @@ class PlanValidatorTest {
             )
 
         assertTrue(PlanViolationCode.DUPLICATE_WORKOUT_DAY in codes)
-        assertTrue(PlanViolationCode.INSUFFICIENT_MUSCLE_REST in codes)
     }
 
     @Test
@@ -350,17 +351,16 @@ class PlanValidatorTest {
     }
 
     @Test
-    fun `explicitly forbidden movement tags are hard constraints`() {
+    fun `avoided areas are hard constraints`() {
         val draft = validDraft(workouts = listOf(workout(1, ExerciseCatalogIds.PUSH_UPS)))
 
         val codes =
             invalidCodes(
                 draft,
-                validContext(setOf(1))
-                    .copy(forbiddenCautionTags = setOf(ExerciseCautionTag.SHOULDER)),
+                validContext(setOf(1)).copy(rules = avoiding(ExerciseCautionTag.SHOULDER)),
             )
 
-        assertTrue(PlanViolationCode.FORBIDDEN_MOVEMENT in codes)
+        assertTrue(PlanViolationCode.AVOIDED_BY_USER in codes)
     }
 
     @Test
@@ -391,163 +391,80 @@ class PlanValidatorTest {
     }
 
     @Test
-    fun `weekly hard-set caps reject excessive total and primary-muscle volume`() {
-        val chestWorkouts =
+    fun `an avoided exercise is blocked even when its areas are allowed`() {
+        val codes =
+            invalidCodes(
+                validDraft(workouts = listOf(workout(1, ExerciseCatalogIds.PUSH_UPS))),
+                validContext(setOf(1))
+                    .copy(
+                        rules =
+                            PlanningRules()
+                                .withAvoidedExercise(ExerciseCatalogIds.PUSH_UPS, avoided = true)
+                    ),
+            )
+
+        assertEquals(setOf(PlanViolationCode.AVOIDED_BY_USER), codes)
+    }
+
+    @Test
+    fun `going over every suggestion is reported but never blocks the plan`() {
+        val context =
+            validContext((1..5).toSet())
+                .copy(
+                    recentExerciseLoads =
+                        listOf(RecentExerciseLoad(ExerciseCatalogIds.PUSH_UPS, 10.0))
+                )
+        val workouts =
             (1..5).map { day ->
                 workout(day)
                     .copy(
                         exercises =
                             listOf(
-                                exercise(
-                                    ExerciseCatalogIds.PUSH_UPS,
-                                    sets = PlanValidationLimits.MAX_SETS_PER_EXERCISE,
-                                )
+                                exercise(ExerciseCatalogIds.PUSH_UPS, sets = 13, weightKg = 40.0),
+                                exercise(ExerciseCatalogIds.HAMMER_CURLS, sets = 13),
                             )
                     )
             }
-        val chestCodes =
-            invalidCodes(
-                validDraft(workouts = chestWorkouts),
-                validContext((1..5).toSet()),
-            )
-        assertTrue(PlanViolationCode.MUSCLE_VOLUME_EXCEEDED in chestCodes)
 
-        val exerciseIds =
-            listOf(
-                ExerciseCatalogIds.PUSH_UPS,
-                ExerciseCatalogIds.HAMMER_CURLS,
-                ExerciseCatalogIds.GOBLET_SQUATS,
-                ExerciseCatalogIds.PLANK_HOLD,
-            )
-        val highVolumeWorkouts =
-            (1..6).map { day ->
-                workout(day)
-                    .copy(
-                        exercises =
-                            exerciseIds.map {
-                                exercise(
-                                    it,
-                                    sets = PlanValidationLimits.MAX_SETS_PER_EXERCISE,
-                                )
-                            }
-                    )
-            }
-        val totalCodes =
-            invalidCodes(
-                validDraft(workouts = highVolumeWorkouts),
-                validContext((1..6).toSet()),
-            )
-        assertTrue(PlanViolationCode.WEEKLY_VOLUME_EXCEEDED in totalCodes)
-    }
+        val result = validator.validate(validDraft(workouts = workouts), context)
 
-    @Test
-    fun `same primary muscle requires a full rest day between workouts`() {
-        val workouts =
-            listOf(
-                workout(1, ExerciseCatalogIds.PUSH_UPS),
-                workout(2, ExerciseCatalogIds.INCLINE_DUMBBELL_PRESS),
-            )
-
-        val codes =
-            invalidCodes(
-                validDraft(workouts = workouts),
-                validContext(setOf(1, 2)),
-            )
-
-        assertTrue(PlanViolationCode.INSUFFICIENT_MUSCLE_REST in codes)
-    }
-
-    @Test
-    fun `exact-exercise load progression allows ten percent or two point five kg`() {
-        val context =
-            validContext(setOf(1))
-                .copy(
-                    recentExerciseLoads =
-                        listOf(
-                            RecentExerciseLoad(ExerciseCatalogIds.BARBELL_CURLS, 10.0),
-                            RecentExerciseLoad(ExerciseCatalogIds.BARBELL_BENCH_PRESS, 100.0),
-                        )
-                )
-
-        assertValid(
-            validDraft(
-                workouts =
-                    listOf(
-                        workout(1)
-                            .copy(
-                                exercises =
-                                    listOf(
-                                        exercise(ExerciseCatalogIds.BARBELL_CURLS, weightKg = 12.5)
-                                    )
-                            )
-                    )
+        val notices = (result as PlanValidationResult.Valid).validatedPlan.notices
+        assertEquals(
+            setOf(
+                PlanNoticeCode.SETS_PER_EXERCISE,
+                PlanNoticeCode.WEEKLY_SETS,
+                PlanNoticeCode.MUSCLE_WEEKLY_SETS,
+                PlanNoticeCode.MUSCLE_REST,
+                PlanNoticeCode.LOAD_INCREASE,
             ),
-            context,
+            notices.map(PlanNotice::code).toSet(),
         )
-        assertValid(
-            validDraft(
-                workouts =
-                    listOf(
-                        workout(1)
-                            .copy(
-                                exercises =
-                                    listOf(
-                                        exercise(
-                                            ExerciseCatalogIds.BARBELL_BENCH_PRESS,
-                                            weightKg = 110.0,
-                                        )
-                                    )
-                            )
-                    )
-            ),
-            context,
-        )
-
-        val tooHeavy =
-            validDraft(
-                workouts =
-                    listOf(
-                        workout(1)
-                            .copy(
-                                exercises =
-                                    listOf(
-                                        exercise(
-                                            ExerciseCatalogIds.BARBELL_BENCH_PRESS,
-                                            weightKg = 110.1,
-                                        )
-                                    )
-                            )
-                    )
-            )
-        assertTrue(PlanViolationCode.UNSAFE_LOAD_PROGRESSION in invalidCodes(tooHeavy, context))
     }
 
     @Test
-    fun `missing exact-exercise history does not invent a progression limit`() {
-        val context =
-            validContext(setOf(1))
-                .copy(
-                    recentExerciseLoads =
-                        listOf(RecentExerciseLoad(ExerciseCatalogIds.PUSH_UPS, 0.0))
-                )
+    fun `provider numbers are adjusted but the user's own edits are not`() {
+        val context = validContext(setOf(1)).copy(rules = goingLightOn(ExerciseCautionTag.SHOULDER))
         val draft =
             validDraft(
                 workouts =
                     listOf(
                         workout(1)
                             .copy(
-                                exercises =
-                                    listOf(
-                                        exercise(
-                                            ExerciseCatalogIds.BARBELL_BENCH_PRESS,
-                                            weightKg = 150.0
-                                        )
-                                    )
+                                exercises = listOf(exercise(ExerciseCatalogIds.PUSH_UPS, sets = 5))
                             )
                     )
             )
 
-        assertValid(draft, context)
+        val generated = validator.adjustAndValidate(draft, context) as PlanValidationResult.Valid
+        val edited = validator.validate(draft, context) as PlanValidationResult.Valid
+
+        assertEquals(3, generated.validatedPlan.draft.workouts.single().exercises.single().sets)
+        assertTrue(generated.validatedPlan.notices.isEmpty())
+        assertEquals(5, edited.validatedPlan.draft.workouts.single().exercises.single().sets)
+        assertEquals(
+            listOf(PlanNoticeCode.OVER_GO_LIGHT),
+            edited.validatedPlan.notices.map(PlanNotice::code),
+        )
     }
 
     @Test
